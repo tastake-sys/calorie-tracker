@@ -361,33 +361,81 @@ function allFoods() {
   const mine = state.myFoods.map((f) => ({ ...f, key: 'm' + f.id, cat: 'マイ食品', mine: true, yomi: '' }));
   return [...mine, ...BUILTIN_FOODS];
 }
+// お店のメニュー（js/shops.js）を食品と同じ形にする。キーは名前ベースなので再生成しても変わらない
+let shopFoodCache = null;
+function shopFoods() {
+  if (shopFoodCache) return shopFoodCache;
+  shopFoodCache = [];
+  if (typeof SHOPS === 'undefined') return shopFoodCache;
+  for (const s of SHOPS) {
+    for (const [item, kcal, p, f, c] of s.items) {
+      shopFoodCache.push({
+        key: `s:${s.id}:${item}`, cat: 'お店', shop: s, chain: s.chain, item,
+        name: `${s.chain} ${item}`, unit: '1食', g: null,
+        kcal, p: p ?? 0, f: f ?? 0, c: c ?? 0, yomi: s.yomi,
+      });
+    }
+  }
+  return shopFoodCache;
+}
 function findFood(key) {
+  if (key.startsWith('s:')) return shopFoods().find((f) => f.key === key);
   return allFoods().find((f) => f.key === key);
 }
+function matchAll(list, q) {
+  const toks = q.split(/[\s　]+/).map(norm).filter(Boolean);
+  return list.filter((f) => {
+    const h = norm(f.name + f.yomi);
+    return toks.every((t) => h.includes(t));
+  });
+}
+const MAX_RESULTS = 150;
 
 function openFoodPicker(meal) {
-  const pick = { meal, q: '', cat: state.recent.length ? '最近' : 'すべて' };
+  const pick = { meal, q: '', cat: state.recent.length ? '最近' : 'すべて', chain: null };
+  const hasShops = shopFoods().length > 0;
   openSheet(`
     <div class="sheet-title">
       <h3>${MEALS.find((m) => m.key === meal).label}に追加</h3>
       <button class="linkbtn" id="manual">手入力</button>
     </div>
-    <input class="search" id="q" type="search" placeholder="食品名で検索（例: ごはん、からあげ）" autocomplete="off">
+    <input class="search" id="q" type="search" placeholder="${hasShops ? '食品名・店名で検索（例: すき家 牛丼）' : '食品名で検索（例: ごはん、からあげ）'}" autocomplete="off">
     <div class="chips" id="chips"></div>
     <div class="results" id="results"></div>`);
 
-  const cats = ['最近', 'すべて', 'マイ食品', ...FOOD_CATEGORIES];
+  const cats = ['最近', ...(hasShops ? ['お店'] : []), 'すべて', 'マイ食品', ...FOOD_CATEGORIES];
+  const inChain = () => pick.cat === 'お店' && pick.chain;
   const drawChips = () => {
-    $('#chips').innerHTML = cats.map((c) => `<button class="chip ${pick.cat === c && !pick.q ? 'active' : ''}" data-cat="${c}">${c}</button>`).join('');
+    $('#chips').innerHTML = cats.map((c) => `<button class="chip ${pick.cat === c && (!pick.q || inChain()) ? 'active' : ''}" data-cat="${c}">${c}</button>`).join('');
     $('#chips').querySelectorAll('.chip').forEach((b) => {
-      b.onclick = () => { pick.cat = b.dataset.cat; pick.q = ''; $('#q').value = ''; drawChips(); drawResults(); };
+      b.onclick = () => { pick.cat = b.dataset.cat; pick.chain = null; pick.q = ''; $('#q').value = ''; drawChips(); drawResults(); };
+    });
+  };
+  const drawShopList = () => {
+    $('#results').innerHTML = SHOP_GENRES.map((g) => {
+      const shops = SHOPS.filter((s) => s.genre === g);
+      if (!shops.length) return '';
+      return `<div class="shop-genre">${g}</div><div class="shop-grid">${shops.map((s) => `
+        <button class="shop-btn" data-chain="${s.id}">${esc(s.chain)}<small>${s.items.length}品</small></button>`).join('')}</div>`;
+    }).join('');
+    $('#results').querySelectorAll('[data-chain]').forEach((b) => {
+      b.onclick = () => { pick.chain = b.dataset.chain; pick.q = ''; $('#q').value = ''; drawResults(); $('#results').scrollTop = 0; };
     });
   };
   const drawResults = () => {
     let list;
-    if (pick.q) {
-      const q = norm(pick.q);
-      list = allFoods().filter((f) => norm(f.name + f.yomi).includes(q));
+    let head = '';
+    if (inChain()) {
+      const s = SHOPS.find((x) => x.id === pick.chain);
+      head = `<div class="chain-head"><button class="linkbtn" id="chain-back">‹ お店一覧</button>
+        <span><b>${esc(s.chain)}</b>・${s.items.length}品・<a href="${esc(s.source)}" target="_blank" rel="noopener">公式の栄養成分</a>${s.asOf ? `（${esc(s.asOf)}時点）` : ''}</span></div>`;
+      const mine = shopFoods().filter((f) => f.shop.id === pick.chain);
+      list = pick.q ? matchAll(mine, pick.q) : mine;
+    } else if (pick.q) {
+      list = matchAll([...allFoods(), ...shopFoods()], pick.q);
+    } else if (pick.cat === 'お店') {
+      drawShopList();
+      return;
     } else if (pick.cat === '最近') {
       list = state.recent.map(findFood).filter(Boolean);
     } else if (pick.cat === 'すべて') {
@@ -395,13 +443,15 @@ function openFoodPicker(meal) {
     } else {
       list = allFoods().filter((f) => f.cat === pick.cat);
     }
-    $('#results').innerHTML = list.length
-      ? list.map((f) => `
-          <div class="result" data-key="${f.key}">
-            <div><div class="name">${esc(f.name)}${f.mine ? '<span class="tag">マイ</span>' : ''}</div><div class="sub">${esc(f.unit)}・P${r1(f.p)} F${r1(f.f)} C${r1(f.c)}</div></div>
+    const shown = list.slice(0, MAX_RESULTS);
+    $('#results').innerHTML = head + (list.length
+      ? shown.map((f) => `
+          <div class="result" data-key="${esc(f.key)}">
+            <div><div class="name">${esc(f.item || f.name)}${f.mine ? '<span class="tag">マイ</span>' : ''}</div><div class="sub">${f.chain && !inChain() ? `${esc(f.chain)}・` : ''}${esc(f.unit)}・P${r1(f.p)} F${r1(f.f)} C${r1(f.c)}</div></div>
             <div class="kcal">${fmt(f.kcal)} kcal</div>
-          </div>`).join('')
-      : `<div class="empty" style="padding:16px 4px">${pick.q ? '見つかりませんでした。「手入力」から追加できます。' : pick.cat === '最近' ? '最近使った食品はまだありません' : pick.cat === 'マイ食品' ? 'マイ食品はまだありません。「手入力」で保存できます。' : ''}</div>`;
+          </div>`).join('') + (list.length > shown.length ? `<div class="empty" style="padding:12px 4px">ほか${list.length - shown.length}件。言葉を足して絞り込んでください。</div>` : '')
+      : `<div class="empty" style="padding:16px 4px">${pick.q ? '見つかりませんでした。「手入力」から追加できます。' : pick.cat === '最近' ? '最近使った食品はまだありません' : pick.cat === 'マイ食品' ? 'マイ食品はまだありません。「手入力」で保存できます。' : ''}</div>`);
+    if (head) $('#chain-back').onclick = () => { pick.chain = null; pick.q = ''; $('#q').value = ''; drawChips(); drawResults(); };
     $('#results').querySelectorAll('.result').forEach((el) => {
       el.onclick = () => openAmount({ food: findFood(el.dataset.key), meal: pick.meal });
     });
