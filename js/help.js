@@ -41,7 +41,7 @@ const HELP = {
           <li>筋トレを続けると、減るのが脂肪中心になります。</li>
           <li>体重は水分で日に1〜2kg上下します。グラフの7日平均で判断してください。</li>
         </ul>
-        <button class="linkbtn" data-info="adapt">急に食べないと代謝が下がる、とは？ ›</button>
+        <button class="linkbtn" data-info="adapt">減らしすぎると代謝が落ちる、とは？ ›</button>
         <h4>このアプリでの設定</h4>
         <p>設定の「目標体重」と「目標日」から自動で計算します。−300〜−500kcalになるように目標日を調整してください。</p>
         <p class="note">持病がある人、薬を飲んでいる人、妊娠中の人は、医師に相談してから進めてください。</p>`,
@@ -51,7 +51,7 @@ const HELP = {
   adapt() {
     const t = targets(todayStr());
     return {
-      title: '急に食べないと代謝が下がる',
+      title: '食べる量を減らしすぎると代謝が落ちる',
       html: `
         <p class="lead">食べる量を急に大きく減らすと、体が「省エネ」になって<b>消費カロリーが下がります</b>。</p>
         <h4>体の中で起きること</h4>
@@ -148,7 +148,7 @@ const HELP = {
           <li>2〜3週間たっても7日平均が動かないなら、収支の見直し（記録漏れ、活動レベルが高すぎないか）を。</li>
           <li>食べる量を減らしすぎていると、代謝が下がって停滞することもあります。</li>
         </ul>
-        <button class="linkbtn" data-info="adapt">急に食べないと代謝が下がる、とは？ ›</button>
+        <button class="linkbtn" data-info="adapt">減らしすぎると代謝が落ちる、とは？ ›</button>
         <p>「期間のまとめ」の「収支から見た体重変化」と実際の変化を比べると、記録のずれがわかります。</p>`,
     };
   },
