@@ -283,7 +283,7 @@ function renderFitness() {
       <ul class="items">${recHtml || '<div class="empty">まだ記録がありません</div>'}</ul>
     </div>
     ${routineCardHtml()}
-    ${progressCardHtml()}
+    ${fitWeekLineHtml()}
     <div class="card">
       <h2>休憩タイマー</h2>
       <div class="seg" id="restsel">${REST_CHOICES.map((s) => `<button data-s="${s}" class="${s === restSec() ? 'active' : ''}">${s}秒</button>`).join('')}</div>
@@ -297,7 +297,7 @@ function renderFitness() {
   v.querySelectorAll('[data-wo]').forEach((li) => { li.onclick = () => openWorkoutEdit(li.dataset.wo); });
   v.querySelectorAll('[data-ex]').forEach((li) => { li.onclick = () => openExerciseEdit(li.dataset.ex); });
   bindRoutineCard();
-  bindProgressCard();
+  $('#week-line').onclick = () => { setTab('graph'); };
   $('#restsel').querySelectorAll('button').forEach((b) => {
     b.onclick = () => { state.restSec = +b.dataset.s; save(); render(); };
   });
@@ -701,29 +701,117 @@ function weekStart(date) { // 月曜はじまり
   const g = parseYmd(date).getDay();
   return addDays(date, -((g + 6) % 7));
 }
-function progressCardHtml() {
-  const mode = ui.fitGraph || 'cal';
-  const tabs = { cal: 'カレンダー', part: '部位ごと', ex: '種目ごと' };
-  let body = '';
+// 部位の色（カレンダーの円グラフ・内訳で共通）
+const PART_COLOR = { 胸: '#ef4444', 背中: '#3b82f6', 脚: '#eab308', 肩: '#f97316', 腕: '#a855f7', 腹: '#06b6d4', 全身: '#64748b', その他: '#9ca3af' };
+// その日の部位ごとのセット数 [[部位, セット数], ...]（多い順）
+function partSets(date) {
+  const c = {};
+  for (const w of state.days[date]?.workouts || []) {
+    if (w.type !== 'strength') continue;
+    for (const it of w.items) { const p = exInfo(it.ex).part; c[p] = (c[p] || 0) + it.sets.length; }
+  }
+  return Object.entries(c).sort((a, b) => b[1] - a[1]);
+}
+function pieSvg(ps, size, hole = 0.45) {
+  const total = ps.reduce((a, x) => a + x[1], 0);
+  if (!total) return '';
+  const r = size / 2;
+  if (ps.length === 1) {
+    return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}"><circle cx="${r}" cy="${r}" r="${r}" fill="${PART_COLOR[ps[0][0]] || PART_COLOR.その他}"/>${hole ? `<circle cx="${r}" cy="${r}" r="${r * hole}" fill="var(--card)"/>` : ''}</svg>`;
+  }
+  let a0 = -Math.PI / 2;
+  const segs = ps.map(([p, n]) => {
+    const a1 = a0 + (n / total) * Math.PI * 2;
+    const large = a1 - a0 > Math.PI ? 1 : 0;
+    const d = `M${r},${r} L${r + r * Math.cos(a0)},${r + r * Math.sin(a0)} A${r},${r} 0 ${large} 1 ${r + r * Math.cos(a1)},${r + r * Math.sin(a1)} Z`;
+    a0 = a1;
+    return `<path d="${d}" fill="${PART_COLOR[p] || PART_COLOR.その他}"/>`;
+  }).join('');
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${segs}${hole ? `<circle cx="${r}" cy="${r}" r="${r * hole}" fill="var(--card)"/>` : ''}</svg>`;
+}
+// 収支が目標どおりか（目標の差から±100kcalまでは目標どおり。維持なら±200kcal）
+function balanceOk(s) {
+  const goal = -s.t.deficit;
+  if (s.t.deficit > 0) return s.balance <= goal + 100;
+  if (s.t.deficit < 0) return s.balance >= goal - 100;
+  return Math.abs(s.balance) <= 200;
+}
+const sgn = (v) => `${v > 0 ? '+' : v < 0 ? '−' : '±'}${fmt(Math.abs(v))}`;
+
+/* ---------- カレンダー（記録タブ） ---------- */
+function calendarCardHtml() {
+  const m = ui.calMonth || todayStr().slice(0, 7);
+  const days = new Date(+m.slice(0, 4), +m.slice(5, 7), 0).getDate();
+  const pad = parseYmd(m + '-01').getDay();
+  let nS = 0, tot = 0, nBal = 0, nOk = 0;
+  const cells = Array.from({ length: days }, (_, i) => {
+    const dt = `${m}-${String(i + 1).padStart(2, '0')}`;
+    const future = dt > todayStr();
+    let bal = '';
+    if (!future && state.days[dt]?.foods.length) {
+      const s = summary(dt);
+      const ok = balanceOk(s);
+      tot += s.balance; nBal++; if (ok) nOk++;
+      bal = `<span class="cal-bal ${ok ? 'ok' : 'ng'}">${sgn(r0(s.balance))}</span>`;
+    }
+    const ps = future ? [] : partSets(dt);
+    if (ps.length) nS += (state.days[dt].workouts || []).filter((w) => w.type === 'strength').length;
+    return `<button class="cal-d ${dt === todayStr() ? 'today' : ''}" data-cal="${dt}" ${future ? 'disabled' : ''}>
+      <span class="cal-n">${i + 1}</span>${bal}<span class="cal-pie">${pieSvg(ps, 16, 0)}</span></button>`;
+  });
+  const usedParts = new Set();
+  for (let i = 1; i <= days; i++) partSets(`${m}-${String(i).padStart(2, '0')}`).forEach(([p]) => usedParts.add(p));
+  return `<div class="card" id="cal-card">
+    <div class="cal-head"><button class="iconbtn" id="cal-prev" aria-label="前の月">‹</button><b>${+m.slice(0, 4)}年${+m.slice(5)}月</b><button class="iconbtn" id="cal-next" aria-label="次の月" ${m >= todayStr().slice(0, 7) ? 'disabled' : ''}>›</button></div>
+    <div class="cal">${DOW.map((w) => `<span class="cal-w">${w}</span>`).join('')}${'<span></span>'.repeat(pad)}${cells.join('')}</div>
+    ${usedParts.size ? `<div class="legend">${[...STRENGTH_PARTS, 'その他'].filter((p) => usedParts.has(p)).map((p) => `<span><i style="background:${PART_COLOR[p]}"></i>${p}</span>`).join('')}</div>` : ''}
+    <div class="cal-sum">
+      <div><span>筋トレ</span><b>${nS}回</b></div>
+      <div><span>収支の合計</span><b class="${tot > 0 ? 'pos' : 'neg'}">${nBal ? sgn(r0(tot)) : '—'}</b>${nBal ? `<small>脂肪にして約${r1(Math.abs(tot) / KCAL_PER_KG)}kg${tot > 0 ? '増' : '減'}</small>` : ''}</div>
+      <div><span>目標どおり</span><b>${nBal ? `${nOk}／${nBal}日` : '—'}</b></div>
+    </div>
+    <div class="hint">数字はその日の収支（食べた量 − 使った量）。<span class="cal-bal ok">緑</span>は目標どおり、<span class="cal-bal ng">赤</span>は目標に届かなかった日。円は筋トレした部位のセット数の割合です。日付を押すと内訳が出ます。</div>
+  </div>`;
+}
+function bindCalendarCard() {
+  const m = ui.calMonth || todayStr().slice(0, 7);
+  const shift = (n) => { const d = new Date(+m.slice(0, 4), +m.slice(5, 7) - 1 + n, 1); ui.calMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; render(); };
+  $('#cal-prev').onclick = () => shift(-1);
+  $('#cal-next').onclick = () => shift(1);
+  $('#cal-card').querySelectorAll('[data-cal]').forEach((b) => { b.onclick = () => openCalDay(b.dataset.cal); });
+}
+function openCalDay(date) {
+  const d = state.days[date];
+  const ps = partSets(date);
+  const total = ps.reduce((a, x) => a + x[1], 0);
+  const s = d?.foods.length ? summary(date) : null;
+  const wos = d?.workouts || [];
+  openSheet(`
+    <div class="sheet-title"><h3>${dateLabel(date)}</h3><button class="iconbtn" id="close">✕</button></div>
+    ${s ? `<div class="nutri" style="grid-template-columns:repeat(3,1fr)">
+      <div><div class="l">食べた量</div><div class="v">${fmt(s.intake)}</div></div>
+      <div><div class="l">使った量</div><div class="v">${fmt(s.burn)}</div></div>
+      <div><div class="l">収支（目標 ${sgn(r0(-s.t.deficit))}）</div><div class="v cal-bal ${balanceOk(s) ? 'ok' : 'ng'}">${sgn(r0(s.balance))}</div></div></div>`
+      : '<div class="hint">この日は食事の記録がありません</div>'}
+    ${total ? `<div class="day-parts">${pieSvg(ps, 96, 0.55)}<div>${ps.map(([p, n]) => `<div class="dp-row"><i style="background:${PART_COLOR[p] || PART_COLOR.その他}"></i>${p}<b>${n}セット</b><small>${Math.round((n / total) * 100)}%</small></div>`).join('')}</div></div>` : ''}
+    ${wos.length ? `<div class="done-list" style="margin-top:10px">${wos.map((w) => w.type === 'strength'
+      ? `<div><b>💪 ${esc(w.title || '筋トレ')}</b><span>${w.items.map((it) => `${esc(it.ex)} ${it.sets.length}セット`).join('、')}</span></div>`
+      : `<div><b>🏃 ${esc(CARDIO.find((a) => a.key === w.act)?.name || w.act)}</b><span>${r0(w.min)}分</span></div>`).join('')}</div>` : ''}
+    <div class="btnrow">
+      <button class="btn ghost" id="cd-food">食事を見る</button>
+      <button class="btn ghost" id="cd-fit">運動を見る</button>
+    </div>`, { short: true });
+  $('#close').onclick = closeSheet;
+  $('#cd-food').onclick = () => { ui.date = date; closeSheet(); setTab('today'); };
+  $('#cd-fit').onclick = () => { ui.date = date; closeSheet(); setTab('fitness'); };
+}
+
+/* ---------- 筋トレの記録（記録タブ）: 部位ごとのセット数／種目ごとの伸び ---------- */
+function trainingCardHtml() {
+  const mode = ui.fitGraph === 'ex' ? 'ex' : 'part';
   const log = strengthLog();
-  if (mode === 'cal') {
-    const m = ui.calMonth || todayStr().slice(0, 7);
-    const first = m + '-01';
-    const days = new Date(+m.slice(0, 4), +m.slice(5, 7), 0).getDate();
-    const pad = parseYmd(first).getDay();
-    const mark = {};
-    for (const { date, w } of log) if (date.startsWith(m)) mark[date] = w.type === 'strength' ? 's' : mark[date] || 'c';
-    for (const [date, d] of Object.entries(state.days)) if (date.startsWith(m) && (d.exercises || []).length && !mark[date]) mark[date] = 'c';
-    const nS = log.filter((x) => x.date.startsWith(m) && x.w.type === 'strength').length;
-    const nC = log.filter((x) => x.date.startsWith(m) && x.w.type === 'cardio').length;
-    const cells = [...Array(pad).fill('<span></span>'), ...Array.from({ length: days }, (_, i) => {
-      const dt = `${m}-${String(i + 1).padStart(2, '0')}`;
-      return `<button class="cal-d ${mark[dt] || ''} ${dt === todayStr() ? 'today' : ''}" data-cal="${dt}">${i + 1}</button>`;
-    })].join('');
-    body = `<div class="cal-head"><button class="iconbtn" id="cal-prev">‹</button><b>${+m.slice(0, 4)}年${+m.slice(5)}月</b><button class="iconbtn" id="cal-next" ${m >= todayStr().slice(0, 7) ? 'disabled' : ''}>›</button></div>
-      <div class="cal">${DOW.map((w) => `<span class="cal-w">${w}</span>`).join('')}${cells}</div>
-      <div class="hint"><span class="cal-key s"></span>筋トレ ${nS}回　<span class="cal-key c"></span>有酸素・その他 ${nC}回　日付を押すとその日に移動します</div>`;
-  } else if (mode === 'part') {
+  let body;
+  if (mode === 'part') {
     const ws = weekStart(todayStr());
     const lw = addDays(ws, -7);
     const cnt = { now: {}, prev: {} };
@@ -734,7 +822,7 @@ function progressCardHtml() {
     }
     const parts = [...STRENGTH_PARTS, ...(cnt.now['その他'] || cnt.prev['その他'] ? ['その他'] : [])];
     const max = Math.max(20, ...parts.map((p) => Math.max(cnt.now[p] || 0, cnt.prev[p] || 0)));
-    body = `<div class="pbars">${parts.map((p) => `<div class="pbar"><span class="pl">${p}</span><div class="pt">
+    body = `<div class="pbars">${parts.map((p) => `<div class="pbar"><span class="pl"><i style="background:${PART_COLOR[p]}"></i>${p}</span><div class="pt">
         <div class="pb now" style="width:${((cnt.now[p] || 0) / max) * 100}%"></div><div class="pb prev" style="width:${((cnt.prev[p] || 0) / max) * 100}%"></div>
         <i style="left:${(10 / max) * 100}%"></i><i style="left:${(20 / max) * 100}%"></i></div>
         <span class="pv">${cnt.now[p] || 0}<small>／${cnt.prev[p] || 0}</small></span></div>`).join('')}</div>
@@ -749,12 +837,33 @@ function progressCardHtml() {
       body = `<select id="g-ex" class="g-ex">${names.map((n) => `<option ${n === name ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>${exProgressChart(name)}`;
     }
   }
-  return `<div class="card" id="progress-card">
-    <h2>これまでの記録</h2>
-    <div class="seg" id="g-mode">${Object.entries(tabs).map(([k, l]) => `<button data-g="${k}" class="${mode === k ? 'active' : ''}">${l}</button>`).join('')}</div>
+  return `<div class="card" id="training-card">
+    <h2>筋トレ</h2>
+    <div class="seg" id="g-mode"><button data-g="part" class="${mode === 'part' ? 'active' : ''}">部位ごとのセット数</button><button data-g="ex" class="${mode === 'ex' ? 'active' : ''}">種目ごとの伸び</button></div>
     <div style="margin-top:10px">${body}</div>
   </div>`;
 }
+function bindTrainingCard() {
+  $('#training-card').querySelectorAll('[data-g]').forEach((b) => { b.onclick = () => { ui.fitGraph = b.dataset.g; render(); }; });
+  if ($('#g-ex')) $('#g-ex').onchange = (e) => { ui.graphEx = e.target.value; render(); };
+}
+// フィットネス画面の1行（今週の回数と部位。押すと記録タブ）
+function fitWeekLineHtml() {
+  const ws = weekStart(todayStr());
+  let n = 0;
+  const c = {};
+  for (let i = 0; i < 7; i++) {
+    const dt = addDays(ws, i);
+    n += (state.days[dt]?.workouts || []).filter((w) => w.type === 'strength').length;
+    partSets(dt).forEach(([p, k]) => { c[p] = (c[p] || 0) + k; });
+  }
+  const ps = Object.entries(c).sort((a, b) => b[1] - a[1]);
+  return `<button class="card week-line" id="week-line">
+    <span>${pieSvg(ps, 28, 0.5) || ''}</span>
+    <span class="wl-text"><b>今週 筋トレ${n}回</b><small>${ps.length ? ps.map(([p, k]) => `${p}${k}`).join('・') + 'セット' : 'まだ記録がありません'}</small></span>
+    <span class="wl-go">記録を見る ›</span></button>`;
+}
+
 // 種目の伸び: 重さ×回数の種目は「最大重量」と「推定MAX」の2本、それ以外は最多回数／最長秒
 function exProgressChart(name) {
   const info = exInfo(name);
@@ -784,19 +893,6 @@ function exProgressChart(name) {
     </svg>
     <div class="hint">${series.length > 1 ? '<span class="cal-key s"></span>最大重量　<span class="cal-key b"></span>推定MAX（1回だけ挙げられる重さの目安＝重さ×(1＋回数÷30)、12回以下のセットで計算）<br>' : ''}最新：${diff}</div>`;
 }
-function bindProgressCard() {
-  const c = $('#progress-card');
-  c.querySelectorAll('[data-g]').forEach((b) => { b.onclick = () => { ui.fitGraph = b.dataset.g; render(); }; });
-  if ($('#cal-prev')) {
-    const m = ui.calMonth || todayStr().slice(0, 7);
-    const shift = (n) => { const d = new Date(+m.slice(0, 4), +m.slice(5, 7) - 1 + n, 1); ui.calMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; render(); };
-    $('#cal-prev').onclick = () => shift(-1);
-    $('#cal-next').onclick = () => shift(1);
-    c.querySelectorAll('[data-cal]').forEach((b) => { b.onclick = () => { if (b.dataset.cal > todayStr()) return; ui.date = b.dataset.cal; render(); scrollTo({ top: 0, behavior: 'smooth' }); }; });
-  }
-  if ($('#g-ex')) $('#g-ex').onchange = (e) => { ui.graphEx = e.target.value; render(); };
-}
-
 /* ---------- 種目の推移 ---------- */
 function openExHistory(name) {
   const info = exInfo(name);

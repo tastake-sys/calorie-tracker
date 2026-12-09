@@ -378,7 +378,7 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet
 /* ---------- ご意見箱（Googleフォームに送る。記録データは送らない） ---------- */
 const FEEDBACK_URL = 'https://docs.google.com/forms/d/e/1FAIpQLScT4d_yjsnaJOefDbGcG7z8fuavjTuWts7xMsDRVLAghFQPhw/formResponse';
 const FEEDBACK_ENTRY = { text: 'entry.866192120', screen: 'entry.1538385586', version: 'entry.1700730853' };
-const FEEDBACK_SCREENS = ['全体', '今日', '食事を選ぶ', 'フィットネス（筋トレ）', 'フィットネス（有酸素・その他）', 'グラフ', '設定', 'その他'];
+const FEEDBACK_SCREENS = ['全体', '今日', '食事を選ぶ', 'フィットネス（筋トレ）', 'フィットネス（有酸素・その他）', '記録（カレンダー・グラフ）', '設定', 'その他'];
 async function appVersion() {
   try { return (await caches.keys()).find((k) => k.startsWith('calorie-'))?.replace('calorie-', '') || '不明'; } catch { return '不明'; }
 }
@@ -792,10 +792,10 @@ function openExerciseEdit(id) {
 }
 
 /* =========================================================
-   グラフ
+   記録（カレンダー・グラフ）
    ========================================================= */
 function renderGraph() {
-  $('#topbar').innerHTML = `<h1>グラフ</h1>
+  $('#topbar').innerHTML = `<h1>記録</h1>
     <div class="seg" id="range" style="width:180px">${[7, 30, 90].map((n) => `<button data-n="${n}">${n}日</button>`).join('')}</div>`;
   $('#range').querySelectorAll('button').forEach((b) => {
     b.classList.toggle('active', +b.dataset.n === ui.range);
@@ -827,6 +827,8 @@ function renderGraph() {
   const firstW = wpts[0]?.w, lastW = wpts[wpts.length - 1]?.w;
 
   $('#view-graph').innerHTML = `
+    ${calendarCardHtml()}
+    <div class="range-note">下のグラフの期間：右上の ${ui.range}日</div>
     <div class="card">
       <h2><span>体重 ${infoBtn('weight')}</span> <span class="meta">${wpts.length ? `${r1(lastW)}kg${wpts.length > 1 ? `（期間内 ${lastW - firstW >= 0 ? '+' : ''}${r1(lastW - firstW)}kg）` : ''}` : ''}</span></h2>
       ${wpts.length ? weightChart(dates, wpts, avg) : '<div class="empty">体重の記録がまだありません。「今日」の画面で入力できます。</div>'}
@@ -845,7 +847,10 @@ function renderGraph() {
         <div class="stat"><div class="label">収支から見た体重変化</div><div class="value">${totalBal >= 0 ? '+' : '−'}${r1(Math.abs(totalBal) / KCAL_PER_KG)}<small>kg</small></div></div>
       </div>
       <div class="hint" style="margin-top:8px">体脂肪1kg ≒ 7,200kcal として計算。日々の体重は水分などで上下するので、7日平均の動きを見るのがおすすめです。</div>
-    </div>`;
+    </div>
+    ${trainingCardHtml()}`;
+  bindCalendarCard();
+  bindTrainingCard();
 }
 
 const CW = 340, CH = 170, PADL = 32, PADR = 8, PADT = 10, PADB = 20;
