@@ -1,0 +1,1006 @@
+'use strict';
+
+/* =========================================================
+   保存
+   ========================================================= */
+const STORE_KEY = 'calorie-tracker-v1';
+const KCAL_PER_KG = 7200;
+
+function emptyState() {
+  return { version: 1, profile: null, days: {}, myFoods: [], recent: [] };
+}
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (!raw) return emptyState();
+    return Object.assign(emptyState(), JSON.parse(raw));
+  } catch (e) {
+    console.error(e);
+    return emptyState();
+  }
+}
+
+let state = loadState();
+
+function save() {
+  localStorage.setItem(STORE_KEY, JSON.stringify(state));
+}
+
+/* =========================================================
+   小物
+   ========================================================= */
+const $ = (sel, root = document) => root.querySelector(sel);
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const r0 = (n) => Math.round(n);
+const r1 = (n) => Math.round(n * 10) / 10;
+const fmt = (n) => r0(n).toLocaleString('ja-JP');
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
+
+function ymd(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function parseYmd(s) {
+  const [y, m, d] = s.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+function addDays(s, n) {
+  const d = parseYmd(s);
+  d.setDate(d.getDate() + n);
+  return ymd(d);
+}
+function diffDays(a, b) {
+  return Math.round((parseYmd(b) - parseYmd(a)) / 86400000);
+}
+const todayStr = () => ymd(new Date());
+function dateLabel(s) {
+  const d = parseYmd(s);
+  const w = '日月火水木金土'[d.getDay()];
+  return `${d.getMonth() + 1}月${d.getDate()}日(${w})`;
+}
+
+// カタカナ→ひらがな、英字小文字、空白除去
+function norm(s) {
+  return String(s)
+    .replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60))
+    .toLowerCase()
+    .replace(/[\s　]/g, '');
+}
+
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.hidden = false;
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => { t.hidden = true; }, 1800);
+}
+
+function day(date, create = false) {
+  let d = state.days[date];
+  if (!d && create) {
+    d = state.days[date] = { weight: null, steps: null, foods: [], exercises: [] };
+  }
+  return d || { weight: null, steps: null, foods: [], exercises: [] };
+}
+
+function cleanupDay(date) {
+  const d = state.days[date];
+  if (d && !d.weight && !d.steps && !d.foods.length && !d.exercises.length) delete state.days[date];
+}
+
+/* =========================================================
+   計算
+   ========================================================= */
+function age(date) {
+  return parseYmd(date).getFullYear() - state.profile.birthYear;
+}
+
+// その日以前で最新の体重（なければプロフィールの体重）
+function weightOn(date) {
+  let best = null, bestDate = '';
+  for (const [k, v] of Object.entries(state.days)) {
+    if (v.weight && k <= date && k > bestDate) { best = v.weight; bestDate = k; }
+  }
+  return best ?? state.profile.weightKg;
+}
+
+function bmr(date) {
+  const p = state.profile;
+  const w = weightOn(date);
+  const base = 10 * w + 6.25 * p.heightCm - 5 * age(date);
+  return p.sex === 'female' ? base - 161 : base + 5;
+}
+
+function exerciseKcal(mets, minutes, w) {
+  return Math.max(0, (mets - 1)) * w * (minutes / 60) * 1.05;
+}
+
+function stepsKcal(steps, date) {
+  if (!steps) return 0;
+  const km = steps * (state.profile.heightCm * 0.45) / 100000;
+  return exerciseKcal(3.0, (km / 4) * 60, weightOn(date));
+}
+
+function targets(date) {
+  const p = state.profile;
+  const w = weightOn(date);
+  const b = bmr(date);
+  const maintain = b * p.activity;
+  let deficit = 0;
+  let daysLeft = null;
+  const warnings = [];
+
+  if (p.goalWeight) {
+    const diff = w - p.goalWeight;
+    if (p.goalDate && diffDays(date, p.goalDate) > 0) {
+      daysLeft = diffDays(date, p.goalDate);
+      deficit = (diff * KCAL_PER_KG) / daysLeft;
+    } else if (Math.abs(diff) >= 0.5) {
+      deficit = diff > 0 ? 500 : -300;
+    }
+  }
+
+  if (Math.abs(deficit) > 1000) {
+    warnings.push(`目標日までのペースが速すぎます（1日${fmt(Math.abs(deficit))}kcal${deficit > 0 ? '不足' : '過剰'}）。目標日を延ばすのがおすすめです。`);
+  }
+  let intake = maintain - deficit;
+  if (intake < b) {
+    if (deficit > 0) warnings.push('目標摂取が基礎代謝を下回るため、基礎代謝の量に合わせています。');
+    intake = b;
+  }
+
+  const protein = w * (p.proteinPerKg || 1.6);
+  const fat = (intake * 0.25) / 9;
+  const carb = Math.max(0, (intake - protein * 4 - fat * 9) / 4);
+
+  return { bmr: b, maintain, deficit, daysLeft, intake, protein, fat, carb, warnings, weight: w };
+}
+
+function summary(date) {
+  const d = day(date);
+  const t = targets(date);
+  const sum = (k) => d.foods.reduce((a, f) => a + (f[k] || 0), 0);
+  const intake = sum('kcal');
+  const ex = d.exercises.reduce((a, e) => a + e.kcal, 0);
+  const st = stepsKcal(d.steps, date);
+  const burn = t.maintain + ex + st;
+  return {
+    t, intake, p: sum('p'), f: sum('f'), c: sum('c'),
+    ex, st, burn, balance: intake - burn, hasFood: d.foods.length > 0,
+  };
+}
+
+/* =========================================================
+   画面の状態
+   ========================================================= */
+const ui = {
+  tab: 'today',
+  date: todayStr(),
+  range: 30,
+};
+
+function setTab(tab) {
+  ui.tab = tab;
+  document.querySelectorAll('.tabbar button').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+  ['today', 'graph', 'settings'].forEach((v) => { $('#view-' + v).hidden = v !== tab; });
+  render();
+  window.scrollTo(0, 0);
+}
+
+function render() {
+  if (!state.profile) { renderOnboarding(); return; }
+  $('#tabbar').hidden = false;
+  if (ui.tab === 'today') renderToday();
+  else if (ui.tab === 'graph') renderGraph();
+  else renderSettings();
+}
+
+/* =========================================================
+   今日
+   ========================================================= */
+function renderToday() {
+  const isToday = ui.date === todayStr();
+  $('#topbar').innerHTML = `
+    <button class="iconbtn" id="prev" aria-label="前の日">‹</button>
+    <div class="datenav"><div class="date">${dateLabel(ui.date)}</div></div>
+    ${isToday ? '<span style="width:38px"></span>' : '<button class="pill" id="go-today">今日</button>'}
+    <button class="iconbtn" id="next" aria-label="次の日">›</button>`;
+  $('#prev').onclick = () => { ui.date = addDays(ui.date, -1); render(); };
+  $('#next').onclick = () => { ui.date = addDays(ui.date, 1); render(); };
+  if (!isToday) $('#go-today').onclick = () => { ui.date = todayStr(); render(); };
+
+  const s = summary(ui.date);
+  const d = day(ui.date);
+  const remain = s.t.intake - s.intake;
+  const ratio = Math.min(s.intake / s.t.intake, 1.5);
+  const C = 2 * Math.PI * 54;
+  const over = s.intake > s.t.intake;
+
+  const pfcRow = (label, val, goal, color) => `
+    <div class="pfc-row">
+      <span>${label}</span>
+      <div class="bar"><div style="width:${Math.min(100, (val / goal) * 100)}%;background:${color}"></div></div>
+      <span class="num">${r0(val)} / ${r0(goal)}g</span>
+    </div>`;
+
+  const mealHtml = MEALS.map((m) => {
+    const items = d.foods.filter((f) => f.meal === m.key);
+    const kcal = items.reduce((a, f) => a + f.kcal, 0);
+    return `
+      <div class="meal">
+        <div class="meal-head">
+          <div><span class="title">${m.label}</span>${items.length ? `<span class="kcal">${fmt(kcal)} kcal</span>` : ''}</div>
+          <button class="addbtn" data-add-food="${m.key}">＋ 追加</button>
+        </div>
+        <ul class="items">
+          ${items.map((f) => `
+            <li class="item" data-food="${f.id}">
+              <div><div class="name">${esc(f.name)}</div><div class="sub">${esc(qtyLabel(f))}・P${r1(f.p)} F${r1(f.f)} C${r1(f.c)}</div></div>
+              <div class="kcal">${fmt(f.kcal)}</div>
+            </li>`).join('')}
+        </ul>
+      </div>`;
+  }).join('');
+
+  const exHtml = d.exercises.length
+    ? d.exercises.map((e) => `
+        <li class="item" data-ex="${e.id}">
+          <div><div class="name">${esc(e.name)}</div><div class="sub">${e.min ? e.min + '分' : '直接入力'}</div></div>
+          <div class="kcal">−${fmt(e.kcal)}</div>
+        </li>`).join('')
+    : '<div class="empty">まだ記録がありません</div>';
+
+  $('#view-today').innerHTML = `
+    <div class="card">
+      <div class="summary">
+        <div class="ring">
+          <svg viewBox="0 0 120 120">
+            <circle cx="60" cy="60" r="54" fill="none" stroke="var(--chip)" stroke-width="11"/>
+            <circle cx="60" cy="60" r="54" fill="none" stroke="${over ? 'var(--warn)' : 'var(--accent)'}" stroke-width="11"
+              stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - Math.min(ratio, 1))}"/>
+          </svg>
+          <div class="center">
+            <div class="small">${over ? 'オーバー' : 'あと'}</div>
+            <div class="big">${fmt(Math.abs(remain))}</div>
+            <div class="small">kcal</div>
+          </div>
+        </div>
+        <div class="stats">
+          <div class="stat"><div class="label">摂取</div><div class="value">${fmt(s.intake)}<small>kcal</small></div></div>
+          <div class="stat"><div class="label">目標</div><div class="value">${fmt(s.t.intake)}<small>kcal</small></div></div>
+          <div class="stat"><div class="label">消費</div><div class="value">${fmt(s.burn)}<small>kcal</small></div></div>
+          <div class="stat"><div class="label">収支</div><div class="value ${s.balance > 0 ? 'pos' : 'neg'}">${s.balance > 0 ? '+' : '−'}${fmt(Math.abs(s.balance))}<small>kcal</small></div></div>
+        </div>
+      </div>
+      <div class="pfc">
+        ${pfcRow('たんぱく質', s.p, s.t.protein, 'var(--p)')}
+        ${pfcRow('脂質', s.f, s.t.fat, 'var(--f)')}
+        ${pfcRow('炭水化物', s.c, s.t.carb, 'var(--c)')}
+      </div>
+      <div class="breakdown">
+        消費の内訳: 基礎代謝 ${fmt(s.t.bmr)} × 活動 ${state.profile.activity} ＝ ${fmt(s.t.maintain)}
+        ／ 運動 ${fmt(s.ex)} ／ 歩数 ${fmt(s.st)} kcal
+      </div>
+      ${s.t.warnings.map((w) => `<div class="notice">${esc(w)}</div>`).join('')}
+    </div>
+
+    <div class="card">
+      <div class="body-inputs">
+        <div class="field">
+          <label>体重</label>
+          <div class="inputwrap"><input type="number" inputmode="decimal" step="0.1" id="in-weight" value="${d.weight ?? ''}" placeholder="${r1(weightOn(ui.date))}"><span>kg</span></div>
+        </div>
+        <div class="field">
+          <label>歩数</label>
+          <div class="inputwrap"><input type="number" inputmode="numeric" step="1" id="in-steps" value="${d.steps ?? ''}" placeholder="0"><span>歩</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>食事</h2>
+      ${mealHtml}
+    </div>
+
+    <div class="card">
+      <h2>運動 <button class="addbtn" id="add-ex">＋ 追加</button></h2>
+      <ul class="items">${exHtml}</ul>
+    </div>
+
+    <div class="foot">食品・運動の数値は目安です</div>`;
+
+  const v = $('#view-today');
+  v.querySelectorAll('[data-add-food]').forEach((b) => { b.onclick = () => openFoodPicker(b.dataset.addFood); });
+  v.querySelectorAll('[data-food]').forEach((li) => { li.onclick = () => openFoodEdit(li.dataset.food); });
+  v.querySelectorAll('[data-ex]').forEach((li) => { li.onclick = () => openExerciseEdit(li.dataset.ex); });
+  $('#add-ex').onclick = openExercisePicker;
+
+  $('#in-weight').onchange = (e) => {
+    const w = num(e.target.value);
+    const dd = day(ui.date, true);
+    dd.weight = w && w > 20 && w < 400 ? r1(w) : null;
+    cleanupDay(ui.date);
+    save(); render();
+    if (dd.weight) toast('体重を記録しました');
+  };
+  $('#in-steps').onchange = (e) => {
+    const n = num(e.target.value);
+    const dd = day(ui.date, true);
+    dd.steps = n && n > 0 ? r0(n) : null;
+    cleanupDay(ui.date);
+    save(); render();
+  };
+}
+
+function qtyLabel(f) {
+  if (f.mode === 'g') return `${r0(f.grams)}g`;
+  return f.qty === 1 ? f.unit : `${f.unit} × ${f.qty}`;
+}
+
+/* =========================================================
+   ボトムシート
+   ========================================================= */
+function openSheet(html, { short = false } = {}) {
+  $('#sheet-body').innerHTML = html;
+  $('#sheet').classList.toggle('short', short);
+  $('#sheet').hidden = false;
+  $('#sheet-backdrop').hidden = false;
+  document.body.style.overflow = 'hidden';
+}
+function closeSheet() {
+  $('#sheet').hidden = true;
+  $('#sheet-backdrop').hidden = true;
+  document.body.style.overflow = '';
+}
+$('#sheet-backdrop').onclick = closeSheet;
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
+
+/* ---------- 食品を選ぶ ---------- */
+function allFoods() {
+  const mine = state.myFoods.map((f) => ({ ...f, key: 'm' + f.id, cat: 'マイ食品', mine: true, yomi: '' }));
+  return [...mine, ...BUILTIN_FOODS];
+}
+function findFood(key) {
+  return allFoods().find((f) => f.key === key);
+}
+
+function openFoodPicker(meal) {
+  const pick = { meal, q: '', cat: state.recent.length ? '最近' : 'すべて' };
+  openSheet(`
+    <div class="sheet-title">
+      <h3>${MEALS.find((m) => m.key === meal).label}に追加</h3>
+      <button class="linkbtn" id="manual">手入力</button>
+    </div>
+    <input class="search" id="q" type="search" placeholder="食品名で検索（例: ごはん、からあげ）" autocomplete="off">
+    <div class="chips" id="chips"></div>
+    <div class="results" id="results"></div>`);
+
+  const cats = ['最近', 'すべて', 'マイ食品', ...FOOD_CATEGORIES];
+  const drawChips = () => {
+    $('#chips').innerHTML = cats.map((c) => `<button class="chip ${pick.cat === c && !pick.q ? 'active' : ''}" data-cat="${c}">${c}</button>`).join('');
+    $('#chips').querySelectorAll('.chip').forEach((b) => {
+      b.onclick = () => { pick.cat = b.dataset.cat; pick.q = ''; $('#q').value = ''; drawChips(); drawResults(); };
+    });
+  };
+  const drawResults = () => {
+    let list;
+    if (pick.q) {
+      const q = norm(pick.q);
+      list = allFoods().filter((f) => norm(f.name + f.yomi).includes(q));
+    } else if (pick.cat === '最近') {
+      list = state.recent.map(findFood).filter(Boolean);
+    } else if (pick.cat === 'すべて') {
+      list = allFoods();
+    } else {
+      list = allFoods().filter((f) => f.cat === pick.cat);
+    }
+    $('#results').innerHTML = list.length
+      ? list.map((f) => `
+          <div class="result" data-key="${f.key}">
+            <div><div class="name">${esc(f.name)}${f.mine ? '<span class="tag">マイ</span>' : ''}</div><div class="sub">${esc(f.unit)}・P${r1(f.p)} F${r1(f.f)} C${r1(f.c)}</div></div>
+            <div class="kcal">${fmt(f.kcal)} kcal</div>
+          </div>`).join('')
+      : `<div class="empty" style="padding:16px 4px">${pick.q ? '見つかりませんでした。「手入力」から追加できます。' : pick.cat === '最近' ? '最近使った食品はまだありません' : pick.cat === 'マイ食品' ? 'マイ食品はまだありません。「手入力」で保存できます。' : ''}</div>`;
+    $('#results').querySelectorAll('.result').forEach((el) => {
+      el.onclick = () => openAmount({ food: findFood(el.dataset.key), meal: pick.meal });
+    });
+  };
+
+  $('#q').oninput = (e) => { pick.q = e.target.value.trim(); drawChips(); drawResults(); };
+  $('#manual').onclick = () => openManualFood(meal, pick.q);
+  drawChips();
+  drawResults();
+}
+
+/* ---------- 量を決める（新規・編集共通） ---------- */
+function openAmount({ food, meal, entry }) {
+  // food: 1単位あたりの値 {name, unit, g, kcal,p,f,c, key}
+  const a = {
+    meal,
+    mode: entry ? entry.mode || 'qty' : 'qty',
+    qty: entry ? entry.qty : 1,
+    grams: entry ? entry.grams : food.g || 100,
+  };
+  const base = entry ? entry.base : { kcal: food.kcal, p: food.p, f: food.f, c: food.c };
+  const g = entry ? entry.g : food.g;
+  const unit = entry ? entry.unit : food.unit;
+  const name = entry ? entry.name : food.name;
+
+  const factor = () => (a.mode === 'g' && g ? a.grams / g : a.qty);
+
+  openSheet(`
+    <div class="sheet-title">
+      <h3>${esc(name)}</h3>
+      <button class="iconbtn" id="close">✕</button>
+    </div>
+    ${g ? `<div class="seg" id="mode"><button data-m="qty">${esc(unit)}単位</button><button data-m="g">グラム</button></div>` : `<div class="hint">1単位 = ${esc(unit)}</div>`}
+    <div class="amount">
+      <button class="stepper" id="minus">−</button>
+      <input type="number" inputmode="decimal" id="amt">
+      <button class="stepper" id="plus">＋</button>
+    </div>
+    <div class="hint" id="amt-unit" style="text-align:center;margin-top:-6px"></div>
+    <div class="nutri" id="nutri"></div>
+    <div style="margin-top:14px">
+      <div class="seg" id="meal">${MEALS.map((m) => `<button data-meal="${m.key}">${m.label}</button>`).join('')}</div>
+    </div>
+    <div class="btnrow">
+      ${entry ? '<button class="btn danger" id="del">削除</button>' : '<button class="btn ghost" id="back">戻る</button>'}
+      <button class="btn primary" id="ok">${entry ? '保存' : '追加'}</button>
+    </div>`, { short: true });
+
+  const draw = () => {
+    if (g) $('#mode').querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.dataset.m === a.mode));
+    $('#meal').querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.dataset.meal === a.meal));
+    $('#amt').value = a.mode === 'g' ? a.grams : a.qty;
+    $('#amt-unit').textContent = a.mode === 'g' ? 'g' : `× ${unit}`;
+    drawNutri();
+  };
+  const drawNutri = () => {
+    const k = factor();
+    $('#nutri').innerHTML = `
+      <div><div class="l">kcal</div><div class="v">${fmt(base.kcal * k)}</div></div>
+      <div><div class="l">P</div><div class="v">${r1(base.p * k)}</div></div>
+      <div><div class="l">F</div><div class="v">${r1(base.f * k)}</div></div>
+      <div><div class="l">C</div><div class="v">${r1(base.c * k)}</div></div>`;
+  };
+  const step = (dir) => {
+    if (a.mode === 'g') a.grams = Math.max(0, a.grams + dir * 10);
+    else a.qty = Math.max(0.5, r1(a.qty + dir * 0.5));
+    draw();
+  };
+
+  if (g) $('#mode').querySelectorAll('button').forEach((b) => {
+    b.onclick = () => {
+      if (b.dataset.m === a.mode) return;
+      if (b.dataset.m === 'g') a.grams = r0(a.qty * g);
+      else a.qty = Math.max(0.5, Math.round((a.grams / g) * 2) / 2);
+      a.mode = b.dataset.m;
+      draw();
+    };
+  });
+  $('#meal').querySelectorAll('button').forEach((b) => { b.onclick = () => { a.meal = b.dataset.meal; draw(); }; });
+  $('#minus').onclick = () => step(-1);
+  $('#plus').onclick = () => step(1);
+  $('#amt').oninput = (e) => {
+    const v = num(e.target.value);
+    if (v == null || v < 0) return;
+    if (a.mode === 'g') a.grams = v; else a.qty = v;
+    drawNutri();
+  };
+  $('#close').onclick = closeSheet;
+  if (!entry) $('#back').onclick = () => openFoodPicker(meal);
+  else $('#del').onclick = () => {
+    const dd = day(ui.date, true);
+    dd.foods = dd.foods.filter((f) => f.id !== entry.id);
+    cleanupDay(ui.date);
+    save(); closeSheet(); render(); toast('削除しました');
+  };
+
+  $('#ok').onclick = () => {
+    const k = factor();
+    if (!(k > 0)) { toast('量を入力してください'); return; }
+    const rec = {
+      id: entry ? entry.id : uid(),
+      meal: a.meal, name, unit, g, base,
+      mode: a.mode, qty: a.qty, grams: a.grams,
+      kcal: r0(base.kcal * k), p: r1(base.p * k), f: r1(base.f * k), c: r1(base.c * k),
+      key: entry ? entry.key : food.key,
+    };
+    const dd = day(ui.date, true);
+    if (entry) {
+      dd.foods = dd.foods.map((f) => (f.id === entry.id ? rec : f));
+    } else {
+      dd.foods.push(rec);
+      if (rec.key) state.recent = [rec.key, ...state.recent.filter((x) => x !== rec.key)].slice(0, 30);
+    }
+    save(); closeSheet(); render();
+    toast(entry ? '保存しました' : `${name}を追加しました`);
+  };
+  draw();
+}
+
+function openFoodEdit(id) {
+  const entry = day(ui.date).foods.find((f) => f.id === id);
+  if (entry) openAmount({ entry, meal: entry.meal });
+}
+
+/* ---------- 手入力 ---------- */
+function openManualFood(meal, presetName = '') {
+  openSheet(`
+    <div class="sheet-title"><h3>手入力</h3><button class="iconbtn" id="close">✕</button></div>
+    <div class="form">
+      <div><label>食品名</label><input type="text" id="m-name" value="${esc(presetName)}" placeholder="例: 会社の近くの定食"></div>
+      <div class="row2">
+        <div><label>単位</label><input type="text" id="m-unit" value="1人前"></div>
+        <div><label>カロリー (kcal)</label><input type="number" inputmode="numeric" id="m-kcal"></div>
+      </div>
+      <div class="row4" style="grid-template-columns:repeat(3,1fr)">
+        <div><label>たんぱく質 g</label><input type="number" inputmode="decimal" id="m-p" placeholder="0"></div>
+        <div><label>脂質 g</label><input type="number" inputmode="decimal" id="m-f" placeholder="0"></div>
+        <div><label>炭水化物 g</label><input type="number" inputmode="decimal" id="m-c" placeholder="0"></div>
+      </div>
+      <label class="check"><input type="checkbox" id="m-save" checked> マイ食品に保存して次回から検索に出す</label>
+    </div>
+    <div class="btnrow">
+      <button class="btn ghost" id="back">戻る</button>
+      <button class="btn primary" id="ok">次へ</button>
+    </div>`, { short: true });
+
+  $('#close').onclick = closeSheet;
+  $('#back').onclick = () => openFoodPicker(meal);
+  $('#ok').onclick = () => {
+    const name = $('#m-name').value.trim();
+    const kcal = num($('#m-kcal').value);
+    if (!name || kcal == null) { toast('食品名とカロリーを入力してください'); return; }
+    const food = {
+      name, unit: $('#m-unit').value.trim() || '1人前', g: null, kcal,
+      p: num($('#m-p').value) || 0, f: num($('#m-f').value) || 0, c: num($('#m-c').value) || 0,
+    };
+    if ($('#m-save').checked) {
+      const id = uid();
+      state.myFoods.unshift({ id, ...food });
+      food.key = 'm' + id;
+      save();
+    }
+    openAmount({ food, meal });
+  };
+}
+
+/* ---------- 運動 ---------- */
+function openExercisePicker() {
+  openSheet(`
+    <div class="sheet-title"><h3>運動を追加</h3><button class="iconbtn" id="close">✕</button></div>
+    <input class="search" id="q" type="search" placeholder="運動を検索" autocomplete="off">
+    <div class="results" id="results" style="margin-top:8px"></div>
+    <button class="btn ghost block" id="custom" style="margin-top:10px">消費カロリーを直接入力</button>`);
+  const draw = (q = '') => {
+    const nq = norm(q);
+    const list = EXERCISES.filter((e) => norm(e.name).includes(nq));
+    const w = weightOn(ui.date);
+    $('#results').innerHTML = list.map((e, i) => `
+      <div class="result" data-i="${EXERCISES.indexOf(e)}">
+        <div><div class="name">${esc(e.name)}</div><div class="sub">${e.mets} METs</div></div>
+        <div class="kcal">30分 ${fmt(exerciseKcal(e.mets, 30, w))} kcal</div>
+      </div>`).join('');
+    $('#results').querySelectorAll('.result').forEach((el) => {
+      el.onclick = () => openExerciseAmount({ ex: EXERCISES[el.dataset.i] });
+    });
+  };
+  $('#q').oninput = (e) => draw(e.target.value.trim());
+  $('#close').onclick = closeSheet;
+  $('#custom').onclick = () => openExerciseCustom();
+  draw();
+}
+
+function openExerciseAmount({ ex, entry }) {
+  const name = entry ? entry.name : ex.name;
+  const mets = entry ? entry.mets : ex.mets;
+  let min = entry ? entry.min : 30;
+  const w = weightOn(ui.date);
+
+  openSheet(`
+    <div class="sheet-title"><h3>${esc(name)}</h3><button class="iconbtn" id="close">✕</button></div>
+    <div class="chips" style="justify-content:center">${[10, 15, 30, 45, 60, 90].map((m) => `<button class="chip" data-m="${m}">${m}分</button>`).join('')}</div>
+    <div class="amount">
+      <button class="stepper" id="minus">−</button>
+      <input type="number" inputmode="numeric" id="amt">
+      <button class="stepper" id="plus">＋</button>
+    </div>
+    <div class="hint" style="text-align:center;margin-top:-6px">分</div>
+    <div style="text-align:center;margin-top:12px;font-size:22px;font-weight:800" id="kcal"></div>
+    <div class="hint" style="text-align:center">(${mets} METs − 1) × ${r1(w)}kg × 時間 × 1.05</div>
+    <div class="btnrow">
+      ${entry ? '<button class="btn danger" id="del">削除</button>' : '<button class="btn ghost" id="back">戻る</button>'}
+      <button class="btn primary" id="ok">${entry ? '保存' : '追加'}</button>
+    </div>`, { short: true });
+
+  const draw = () => {
+    $('#amt').value = min;
+    $('#kcal').textContent = `−${fmt(exerciseKcal(mets, min, w))} kcal`;
+    document.querySelectorAll('[data-m]').forEach((b) => b.classList.toggle('active', +b.dataset.m === min));
+  };
+  document.querySelectorAll('[data-m]').forEach((b) => { b.onclick = () => { min = +b.dataset.m; draw(); }; });
+  $('#minus').onclick = () => { min = Math.max(5, min - 5); draw(); };
+  $('#plus').onclick = () => { min += 5; draw(); };
+  $('#amt').oninput = (e) => {
+    const v = num(e.target.value);
+    if (v == null || v < 0) return;
+    min = v;
+    $('#kcal').textContent = `−${fmt(exerciseKcal(mets, min, w))} kcal`;
+  };
+  $('#close').onclick = closeSheet;
+  if (entry) $('#del').onclick = () => deleteExercise(entry.id);
+  else $('#back').onclick = openExercisePicker;
+  $('#ok').onclick = () => {
+    if (!(min > 0)) { toast('時間を入力してください'); return; }
+    const rec = { id: entry ? entry.id : uid(), name, mets, min, kcal: r0(exerciseKcal(mets, min, w)) };
+    upsertExercise(rec, !!entry);
+  };
+  draw();
+}
+
+function openExerciseCustom(entry) {
+  openSheet(`
+    <div class="sheet-title"><h3>消費カロリーを直接入力</h3><button class="iconbtn" id="close">✕</button></div>
+    <div class="form">
+      <div><label>内容</label><input type="text" id="c-name" value="${esc(entry ? entry.name : '')}" placeholder="例: ジムのマシン"></div>
+      <div><label>消費カロリー (kcal)</label><input type="number" inputmode="numeric" id="c-kcal" value="${entry ? entry.kcal : ''}"></div>
+      <div class="hint">スマートウォッチなどの値を入れる場合は「アクティブカロリー」（安静時を除いた分）を入れてください。</div>
+    </div>
+    <div class="btnrow">
+      ${entry ? '<button class="btn danger" id="del">削除</button>' : '<button class="btn ghost" id="back">戻る</button>'}
+      <button class="btn primary" id="ok">${entry ? '保存' : '追加'}</button>
+    </div>`, { short: true });
+  $('#close').onclick = closeSheet;
+  if (entry) $('#del').onclick = () => deleteExercise(entry.id);
+  else $('#back').onclick = openExercisePicker;
+  $('#ok').onclick = () => {
+    const name = $('#c-name').value.trim() || '運動';
+    const kcal = num($('#c-kcal').value);
+    if (!(kcal > 0)) { toast('消費カロリーを入力してください'); return; }
+    upsertExercise({ id: entry ? entry.id : uid(), name, mets: null, min: null, kcal: r0(kcal) }, !!entry);
+  };
+}
+
+function upsertExercise(rec, isEdit) {
+  const dd = day(ui.date, true);
+  if (isEdit) dd.exercises = dd.exercises.map((e) => (e.id === rec.id ? rec : e));
+  else dd.exercises.push(rec);
+  save(); closeSheet(); render();
+  toast(isEdit ? '保存しました' : `${rec.name}を追加しました`);
+}
+function deleteExercise(id) {
+  const dd = day(ui.date, true);
+  dd.exercises = dd.exercises.filter((e) => e.id !== id);
+  cleanupDay(ui.date);
+  save(); closeSheet(); render(); toast('削除しました');
+}
+function openExerciseEdit(id) {
+  const entry = day(ui.date).exercises.find((e) => e.id === id);
+  if (!entry) return;
+  if (entry.mets) openExerciseAmount({ entry });
+  else openExerciseCustom(entry);
+}
+
+/* =========================================================
+   グラフ
+   ========================================================= */
+function renderGraph() {
+  $('#topbar').innerHTML = `<h1>グラフ</h1>
+    <div class="seg" id="range" style="width:180px">${[7, 30, 90].map((n) => `<button data-n="${n}">${n}日</button>`).join('')}</div>`;
+  $('#range').querySelectorAll('button').forEach((b) => {
+    b.classList.toggle('active', +b.dataset.n === ui.range);
+    b.onclick = () => { ui.range = +b.dataset.n; render(); };
+  });
+
+  const end = todayStr();
+  const dates = [];
+  for (let i = ui.range - 1; i >= 0; i--) dates.push(addDays(end, -i));
+
+  // 体重
+  const wpts = dates.map((d, i) => ({ i, d, w: state.days[d]?.weight || null })).filter((p) => p.w);
+  const avg = dates.map((d, i) => {
+    const ws = [];
+    for (let k = 0; k < 7; k++) { const w = state.days[addDays(d, -k)]?.weight; if (w) ws.push(w); }
+    return ws.length ? { i, w: ws.reduce((a, b) => a + b, 0) / ws.length } : null;
+  }).filter(Boolean);
+
+  // 収支
+  const bals = dates.map((d, i) => {
+    if (!state.days[d]?.foods.length) return null;
+    const s = summary(d);
+    return { i, d, bal: s.balance, intake: s.intake, burn: s.burn };
+  }).filter(Boolean);
+
+  const logged = bals.length;
+  const mean = (arr, k) => (arr.length ? arr.reduce((a, x) => a + x[k], 0) / arr.length : 0);
+  const totalBal = bals.reduce((a, x) => a + x.bal, 0);
+  const firstW = wpts[0]?.w, lastW = wpts[wpts.length - 1]?.w;
+
+  $('#view-graph').innerHTML = `
+    <div class="card">
+      <h2>体重 <span class="meta">${wpts.length ? `${r1(lastW)}kg${wpts.length > 1 ? `（期間内 ${lastW - firstW >= 0 ? '+' : ''}${r1(lastW - firstW)}kg）` : ''}` : ''}</span></h2>
+      ${wpts.length ? weightChart(dates, wpts, avg) : '<div class="empty">体重の記録がまだありません。「今日」の画面で入力できます。</div>'}
+    </div>
+    <div class="card">
+      <h2>カロリー収支 <span class="meta">食事を記録した日のみ</span></h2>
+      ${logged ? balanceChart(dates, bals) : '<div class="empty">食事の記録がまだありません。</div>'}
+      <div class="legend"><span><i style="background:var(--good)"></i>マイナス（減る方向）</span><span><i style="background:var(--warn)"></i>プラス（増える方向）</span></div>
+    </div>
+    <div class="card">
+      <h2>期間のまとめ <span class="meta">${logged}日分の記録</span></h2>
+      <div class="statgrid">
+        <div class="stat"><div class="label">平均摂取</div><div class="value">${fmt(mean(bals, 'intake'))}<small>kcal/日</small></div></div>
+        <div class="stat"><div class="label">平均消費</div><div class="value">${fmt(mean(bals, 'burn'))}<small>kcal/日</small></div></div>
+        <div class="stat"><div class="label">平均収支</div><div class="value ${mean(bals, 'bal') > 0 ? 'pos' : 'neg'}">${mean(bals, 'bal') > 0 ? '+' : '−'}${fmt(Math.abs(mean(bals, 'bal')))}<small>kcal/日</small></div></div>
+        <div class="stat"><div class="label">収支から見た体重変化</div><div class="value">${totalBal >= 0 ? '+' : '−'}${r1(Math.abs(totalBal) / KCAL_PER_KG)}<small>kg</small></div></div>
+      </div>
+      <div class="hint" style="margin-top:8px">体脂肪1kg ≒ 7,200kcal として計算。日々の体重は水分などで上下するので、7日平均の動きを見るのがおすすめです。</div>
+    </div>`;
+}
+
+const CW = 340, CH = 170, PADL = 32, PADR = 8, PADT = 10, PADB = 20;
+
+function xScale(n) {
+  return (i) => PADL + (n <= 1 ? 0 : (i / (n - 1)) * (CW - PADL - PADR));
+}
+function xLabels(dates, x) {
+  const n = dates.length;
+  const idx = n <= 7 ? dates.map((_, i) => i) : [0, Math.round((n - 1) / 3), Math.round((2 * (n - 1)) / 3), n - 1];
+  return idx.map((i) => {
+    const d = parseYmd(dates[i]);
+    const anchor = i === n - 1 && n > 1 ? 'end' : i === 0 && n > 7 ? 'start' : 'middle';
+    return `<text x="${x(i)}" y="${CH - 4}" text-anchor="${anchor}">${d.getMonth() + 1}/${d.getDate()}</text>`;
+  }).join('');
+}
+
+function weightChart(dates, pts, avg) {
+  const goal = state.profile.goalWeight;
+  const vals = pts.map((p) => p.w);
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  if (goal && goal > lo - 3 && goal < hi + 3) { lo = Math.min(lo, goal); hi = Math.max(hi, goal); }
+  const pad = Math.max(0.5, (hi - lo) * 0.15);
+  lo = Math.floor((lo - pad) * 2) / 2; hi = Math.ceil((hi + pad) * 2) / 2;
+  const x = xScale(dates.length);
+  const y = (w) => PADT + (1 - (w - lo) / (hi - lo)) * (CH - PADT - PADB);
+  const ticks = [lo, (lo + hi) / 2, hi];
+  const line = (arr) => arr.map((p, k) => `${k ? 'L' : 'M'}${x(p.i).toFixed(1)},${y(p.w).toFixed(1)}`).join('');
+  const showGoal = goal && goal >= lo && goal <= hi;
+
+  return `<svg class="chart" viewBox="0 0 ${CW} ${CH}">
+    ${ticks.map((t) => `<line class="grid" x1="${PADL}" x2="${CW - PADR}" y1="${y(t)}" y2="${y(t)}"/><text x="${PADL - 4}" y="${y(t) + 3}" text-anchor="end">${r1(t)}</text>`).join('')}
+    ${showGoal ? `<line x1="${PADL}" x2="${CW - PADR}" y1="${y(goal)}" y2="${y(goal)}" stroke="var(--warn)" stroke-dasharray="4 3" stroke-width="1.5"/>` : ''}
+    ${avg.length > 1 ? `<path d="${line(avg)}" fill="none" stroke="var(--p)" stroke-width="2" opacity=".8"/>` : ''}
+    ${pts.length > 1 ? `<path d="${line(pts)}" fill="none" stroke="var(--accent)" stroke-width="1.5" opacity=".5"/>` : ''}
+    ${pts.map((p) => `<circle cx="${x(p.i)}" cy="${y(p.w)}" r="${dates.length > 30 ? 2 : 3}" fill="var(--accent)"/>`).join('')}
+    ${xLabels(dates, x)}
+  </svg>
+  <div class="legend"><span><i style="background:var(--accent)"></i>体重</span><span><i style="background:var(--p)"></i>7日平均</span>${showGoal ? `<span><i style="background:var(--warn)"></i>目標 ${goal}kg</span>` : goal ? `<span>目標 ${goal}kg（グラフの範囲外）</span>` : ''}</div>`;
+}
+
+function balanceChart(dates, bals) {
+  const m = Math.max(500, ...bals.map((b) => Math.abs(b.bal)));
+  const lim = Math.ceil(m / 500) * 500;
+  const x = xScale(dates.length);
+  const y = (v) => PADT + (1 - (v + lim) / (2 * lim)) * (CH - PADT - PADB);
+  const slot = (CW - PADL - PADR) / Math.max(1, dates.length);
+  const bw = Math.max(2, Math.min(22, slot * 0.7));
+  return `<svg class="chart" viewBox="0 0 ${CW} ${CH}">
+    ${[-lim, 0, lim].map((t) => `<line class="grid" x1="${PADL}" x2="${CW - PADR}" y1="${y(t)}" y2="${y(t)}"/><text x="${PADL - 4}" y="${y(t) + 3}" text-anchor="end">${t > 0 ? '+' : ''}${t}</text>`).join('')}
+    ${bals.map((b) => {
+      const top = Math.min(y(b.bal), y(0)), h = Math.abs(y(b.bal) - y(0));
+      return `<rect x="${x(b.i) - bw / 2}" y="${top}" width="${bw}" height="${Math.max(1, h)}" rx="2" fill="${b.bal > 0 ? 'var(--warn)' : 'var(--good)'}"/>`;
+    }).join('')}
+    ${xLabels(dates, x)}
+  </svg>`;
+}
+
+/* =========================================================
+   設定
+   ========================================================= */
+function profileForm(p) {
+  p = p || { sex: 'male', birthYear: new Date().getFullYear() - 35, heightCm: '', weightKg: '', activity: 1.375, goalWeight: '', goalDate: '', proteinPerKg: 1.6 };
+  const ageNow = new Date().getFullYear() - p.birthYear;
+  return `
+    <div class="form" id="pform">
+      <div class="row2">
+        <div><label>性別</label>
+          <select id="p-sex"><option value="male" ${p.sex === 'male' ? 'selected' : ''}>男性</option><option value="female" ${p.sex === 'female' ? 'selected' : ''}>女性</option></select></div>
+        <div><label>年齢</label><input type="number" inputmode="numeric" id="p-age" value="${ageNow}"></div>
+      </div>
+      <div class="row2">
+        <div><label>身長 (cm)</label><input type="number" inputmode="decimal" id="p-height" value="${p.heightCm}"></div>
+        <div><label>${state.profile ? '基準の体重 (kg)' : '今の体重 (kg)'}</label><input type="number" inputmode="decimal" step="0.1" id="p-weight" value="${p.weightKg}"></div>
+      </div>
+      <div>
+        <label>活動レベル（運動・歩数は別に記録するので、それ以外の普段の生活で選んでください）</label>
+        <div class="radio-cards">
+          ${ACTIVITY_LEVELS.map((a) => `
+            <label class="radio-card"><input type="radio" name="p-act" value="${a.value}" ${+p.activity === a.value ? 'checked' : ''}>
+              <div><div class="t">${a.label}（×${a.value}）</div><div class="d">${a.desc}</div></div></label>`).join('')}
+        </div>
+      </div>
+      <div class="row2">
+        <div><label>目標体重 (kg)</label><input type="number" inputmode="decimal" step="0.1" id="p-goal" value="${p.goalWeight ?? ''}" placeholder="任意"></div>
+        <div><label>目標日</label><input type="date" id="p-goaldate" value="${p.goalDate || ''}"></div>
+      </div>
+      <div><label>たんぱく質の目標（体重1kgあたりのg）</label><input type="number" inputmode="decimal" step="0.1" id="p-protein" value="${p.proteinPerKg ?? 1.6}"></div>
+      <div class="hint">目安: 健康維持 1.0、減量中 1.2〜1.6、筋トレ中 1.6〜2.0</div>
+    </div>`;
+}
+
+function readProfileForm() {
+  const age = num($('#p-age').value);
+  const h = num($('#p-height').value);
+  const w = num($('#p-weight').value);
+  if (!(age > 5 && age < 120) || !(h > 80 && h < 250) || !(w > 20 && w < 400)) {
+    toast('年齢・身長・体重を正しく入力してください');
+    return null;
+  }
+  const goal = num($('#p-goal').value);
+  return {
+    sex: $('#p-sex').value,
+    birthYear: new Date().getFullYear() - age,
+    heightCm: h,
+    weightKg: w,
+    activity: +document.querySelector('input[name=p-act]:checked').value,
+    goalWeight: goal && goal > 20 ? goal : null,
+    goalDate: $('#p-goaldate').value || null,
+    proteinPerKg: num($('#p-protein').value) || 1.6,
+  };
+}
+
+function renderOnboarding() {
+  $('#tabbar').hidden = true;
+  ['today', 'graph'].forEach((v) => { $('#view-' + v).hidden = true; });
+  $('#view-settings').hidden = false;
+  $('#topbar').innerHTML = '<h1>はじめに</h1>';
+  $('#view-settings').innerHTML = `
+    <div class="card">
+      <div class="welcome">
+        <div style="font-size:40px">🥗</div>
+        <h2>カロリー管理へようこそ</h2>
+        <p>消費カロリーと目標を計算するために、まずプロフィールを入れてください。データはこの端末の中だけに保存されます。</p>
+      </div>
+    </div>
+    <div class="card">${profileForm(null)}
+      <button class="btn primary block" id="start" style="margin-top:16px">はじめる</button>
+    </div>`;
+  $('#start').onclick = () => {
+    const p = readProfileForm();
+    if (!p) return;
+    state.profile = p;
+    // 入力した体重を今日の記録にもする
+    day(todayStr(), true).weight = r1(p.weightKg);
+    save();
+    setTab('today');
+  };
+}
+
+function renderSettings() {
+  $('#topbar').innerHTML = '<h1>設定</h1>';
+  const t = targets(todayStr());
+  $('#view-settings').innerHTML = `
+    <div class="card">
+      <h2>今日の目標</h2>
+      <div class="statgrid">
+        <div class="stat"><div class="label">基礎代謝</div><div class="value">${fmt(t.bmr)}<small>kcal</small></div></div>
+        <div class="stat"><div class="label">維持カロリー</div><div class="value">${fmt(t.maintain)}<small>kcal</small></div></div>
+        <div class="stat"><div class="label">目標摂取</div><div class="value">${fmt(t.intake)}<small>kcal</small></div></div>
+        <div class="stat"><div class="label">1日の${t.deficit >= 0 ? '不足' : '上乗せ'}</div><div class="value">${fmt(Math.abs(t.deficit))}<small>kcal</small></div></div>
+      </div>
+      ${t.daysLeft ? `<div class="hint" style="margin-top:8px">目標日まであと${t.daysLeft}日／目標まで${r1(Math.abs(t.weight - state.profile.goalWeight))}kg</div>` : ''}
+    </div>
+
+    <div class="card">
+      <h2>プロフィールと目標</h2>
+      ${profileForm(state.profile)}
+      <button class="btn primary block" id="psave" style="margin-top:16px">保存</button>
+    </div>
+
+    <div class="card">
+      <h2>マイ食品 <span class="meta">${state.myFoods.length}件</span></h2>
+      ${state.myFoods.length ? state.myFoods.map((f) => `
+        <div class="list-row">
+          <div><div>${esc(f.name)}</div><div class="hint" style="margin:0">${esc(f.unit)}・${fmt(f.kcal)}kcal・P${r1(f.p)} F${r1(f.f)} C${r1(f.c)}</div></div>
+          <button class="linkbtn danger" data-delfood="${f.id}">削除</button>
+        </div>`).join('') : '<div class="empty">食事の「手入力」で保存した食品がここに並びます</div>'}
+    </div>
+
+    <div class="card">
+      <h2>データ</h2>
+      <div class="list-row">
+        <div><div>バックアップを書き出す</div><div class="hint" style="margin:0">機種変更の前に保存しておけます</div></div>
+        <button class="linkbtn" id="export">書き出し</button>
+      </div>
+      <div class="list-row">
+        <div><div>バックアップから戻す</div><div class="hint" style="margin:0">今のデータは置き換わります</div></div>
+        <button class="linkbtn" id="import">読み込み</button>
+        <input type="file" id="importfile" accept="application/json,.json" hidden>
+      </div>
+      <div class="list-row">
+        <div><div>すべてのデータを削除</div></div>
+        <button class="linkbtn danger" id="reset">削除</button>
+      </div>
+    </div>
+    <div class="foot">カロリー管理 v1.0 ・ データはこの端末内にのみ保存されています</div>`;
+
+  $('#psave').onclick = () => {
+    const p = readProfileForm();
+    if (!p) return;
+    state.profile = p;
+    save(); render(); toast('保存しました');
+  };
+  document.querySelectorAll('[data-delfood]').forEach((b) => {
+    b.onclick = () => {
+      const f = state.myFoods.find((x) => x.id === b.dataset.delfood);
+      if (!confirm(`「${f.name}」をマイ食品から削除しますか？（記録済みの食事は残ります）`)) return;
+      state.myFoods = state.myFoods.filter((x) => x.id !== f.id);
+      state.recent = state.recent.filter((k) => k !== 'm' + f.id);
+      save(); render();
+    };
+  });
+  $('#export').onclick = exportData;
+  $('#import').onclick = () => $('#importfile').click();
+  $('#importfile').onchange = importData;
+  $('#reset').onclick = () => {
+    if (!confirm('すべての記録とプロフィールを削除します。元に戻せません。よろしいですか？')) return;
+    localStorage.removeItem(STORE_KEY);
+    state = emptyState();
+    ui.date = todayStr();
+    render();
+  };
+}
+
+function exportData() {
+  const blob = new Blob([JSON.stringify(state, null, 1)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `calorie-backup-${todayStr()}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+function importData(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const data = JSON.parse(reader.result);
+      if (!data || data.version !== 1 || typeof data.days !== 'object') throw new Error('形式が違います');
+      if (!confirm('バックアップの内容で今のデータを置き換えます。よろしいですか？')) return;
+      state = Object.assign(emptyState(), data);
+      save(); render(); toast('読み込みました');
+    } catch (err) {
+      toast('読み込めませんでした: ' + err.message);
+    }
+  };
+  reader.readAsText(file);
+  e.target.value = '';
+}
+
+/* =========================================================
+   起動
+   ========================================================= */
+document.querySelectorAll('.tabbar button').forEach((b) => { b.onclick = () => setTab(b.dataset.tab); });
+
+// アプリを開いたまま日付が変わったら「今日」に追従する
+let lastToday = todayStr();
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && todayStr() !== lastToday) {
+    if (ui.date === lastToday) ui.date = todayStr();
+    lastToday = todayStr();
+    render();
+  }
+});
+
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  navigator.serviceWorker.register('sw.js').catch((e) => console.warn('SW', e));
+}
+
+render();
