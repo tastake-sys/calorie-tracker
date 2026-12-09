@@ -7,7 +7,7 @@ const STORE_KEY = 'calorie-tracker-v1';
 const KCAL_PER_KG = 7200;
 
 function emptyState() {
-  return { version: 1, profile: null, days: {}, myFoods: [], recent: [], active: null, templates: [], customEx: [], restSec: 90 };
+  return { version: 1, profile: null, days: {}, myFoods: [], recent: [], active: null, routines: [], routineId: null, customEx: [], restSec: 90 };
 }
 
 function loadState() {
@@ -287,7 +287,8 @@ function renderToday() {
         </div>
       </div>
       <div class="pfc">
-        ${pfcRow(`たんぱく質${infoBtn('pfc')}`, s.p, s.t.protein, 'var(--p)')}
+        <div class="pfc-head">PFC（たんぱく質・脂質・炭水化物）${infoBtn('pfc')}</div>
+        ${pfcRow('たんぱく質', s.p, s.t.protein, 'var(--p)')}
         ${pfcRow('脂質', s.f, s.t.fat, 'var(--f)')}
         ${pfcRow('炭水化物', s.c, s.t.carb, 'var(--c)')}
       </div>

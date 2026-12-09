@@ -73,7 +73,7 @@
 - 種目: 部位別の内蔵リスト（胸・背中・脚・肩・腕・腹・全身）＋自分で追加した種目
 - 消費カロリー: 時間 × 強さ（軽め3.5 / 普通5.0 / 高強度6.0 METs）。平均心拍数を入れたら心拍数の式を使う
 
-### ルーティン（2026-12-09 決定、未実装。今のテンプレートを置き換える）
+### ルーティン（2026-12-09 実装。js/routine.js。前のテンプレートは「これまでのテンプレート」に自動で移す）
 方針: 見た目より使い勝手を優先する。
 - **分割の仕方を選んで作る**: 全身 / 上半身・下半身の2分割 / 押す・引く・脚の3分割 / 部位別（胸・背中・脚・肩・腕） / 自分で作る。
   選ぶと日ごとの名前とおすすめ種目が入った状態でできあがり、日・種目は自由に足す・消す・並べ替えできる
@@ -105,7 +105,9 @@
 ### データ
 - `days[日付].workouts`: `{type:'strength', id, title, min, intensity, hr, items:[{ex, sets:[{w, r}]}], kcal, method}` / `{type:'cardio', id, act, min, km, incline, watts, hr, kcal, method}`
 - `active`: 進行中の筋トレ（開始時刻・種目・セット・休憩タイマーの終了時刻）
-- `templates`: `[{id, name, exs:[種目名]}]`、`customEx`: 追加した種目
+- `routines`: `[{id, name, split, mode:'order'|'week', days:[{id, name, dows:[0-6], exs:[{ex, sets, rmin, rmax, step}]}]}]`、`routineId`: 使用中のルーティン
+- 筋トレの記録と `active` に `rid`（ルーティン）・`rday`（日）を持たせ、「次の日」の判定に使う。`active.items[].plan` は目標回数と上げ幅、`sug` は提案への返事（up / keep）
+- `customEx`: 追加した種目（`templates` は廃止）
 
 ## 計算方法
 - **基礎代謝 (BMR)**: Mifflin-St Jeor式

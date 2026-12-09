@@ -399,3 +399,33 @@ main { padding: 0 12px; }
 .help-table th, .help-table td { border-bottom: 1px solid var(--line); padding: 6px 4px; text-align: left; vertical-align: top; }
 .help-table th { color: var(--sub); font-weight: 600; font-size: 12px; }
 .help-table tr.hl td { background: var(--accent-weak); font-weight: 700; }
+
+/* ルーティン */
+.target { font-size: 12px; color: var(--sub); margin-top: 2px; }
+.suggest {
+  margin: 8px 0 4px; padding: 8px 10px; font-size: 13px; line-height: 1.5; border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.suggest .acts { display: flex; gap: 18px; margin-top: 2px; }
+.suggest .linkbtn { font-size: 13px; padding: 4px 0; }
+.linkbtn.muted { color: var(--sub); }
+.start-next { display: flex; flex-direction: column; align-items: center; justify-content: center; height: auto; min-height: 56px; padding: 8px 12px; gap: 2px; }
+.start-next small { font-size: 12px; font-weight: 400; opacity: .85; }
+.result.opt { cursor: pointer; }
+.result.opt.on .name { color: var(--accent); }
+.result.opt.on .kcal { color: var(--accent); font-weight: 700; }
+.rt-day { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 14px; }
+.rt-dayhead { display: flex; align-items: center; gap: 4px; }
+.rt-dayhead .title-input { flex: 1; font-weight: 700; }
+.dow { display: flex; gap: 4px; flex-wrap: wrap; margin: 6px 0 2px; }
+.dow .chip { padding: 6px 10px; }
+.rt-ex { padding: 8px 0; border-bottom: 1px dashed var(--line); }
+.rt-exname { display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 14px; }
+.rt-exname .iconbtn { width: 30px; height: 30px; }
+.rt-exctl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; margin-top: 4px; }
+.rt-exctl .lbl { color: var(--sub); font-size: 12px; margin-left: 6px; }
+.rt-exctl .lbl:first-child { margin-left: 0; }
+.rt-exctl input { width: 52px; height: 34px; text-align: center; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: inherit; font-size: 15px; }
+.rt-exctl .setn { min-width: 18px; text-align: center; }
+.mini { width: 32px; height: 32px; border-radius: 50%; border: none; background: var(--chip); color: inherit; font-size: 17px; font-weight: 700; }.rt-exname > span:last-child { display: flex; gap: 2px; flex-shrink: 0; }
+.pfc-head { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--sub); margin-bottom: 2px; }

@@ -104,18 +104,23 @@ function fmtClock(ms) {
   return (h ? `${h}:${String(m).padStart(2, '0')}` : `${m}`) + `:${String(ss).padStart(2, '0')}`;
 }
 
-function newItem(ex) {
+// plan: ルーティンの種目設定 {sets, rmin, rmax, step}。あればそのセット数で始める
+function newItem(ex, plan = null) {
   const prev = exHistory(ex, '9999')[0];
-  const n = prev ? prev.sets.length : 3;
-  return { ex, sets: Array.from({ length: Math.max(1, n) }, () => ({ w: null, r: null, done: false })) };
+  const n = plan ? plan.sets : prev ? prev.sets.length : 3;
+  return {
+    ex, sets: Array.from({ length: Math.max(1, n) }, () => ({ w: null, r: null, done: false })),
+    plan: plan ? { rmin: plan.rmin, rmax: plan.rmax, step: plan.step } : null,
+  };
 }
 
-function startWorkout(template) {
+function startWorkout(routine = null, rday = null) {
   const manual = ui.date !== todayStr();
   state.active = {
     id: uid(), date: ui.date, startedAt: Date.now(), manual,
-    title: template ? template.name : '', intensity: 'normal', hr: null,
-    items: template ? template.exs.map(newItem) : [], restEnd: null,
+    title: rday ? rday.name : '', intensity: 'normal', hr: null,
+    rid: routine && rday ? routine.id : null, rday: rday ? rday.id : null,
+    items: rday ? rday.exs.map((e) => newItem(e.ex, e)) : [], restEnd: null,
   };
   save();
   closeSheet();
@@ -124,17 +129,28 @@ function startWorkout(template) {
 
 function openStartSheet() {
   if (state.active) { setTab('fitness'); return; }
-  const tpls = state.templates || [];
+  migrateTemplates();
+  const r = curRoutine();
+  const nd = nextRoutineDay(r, ui.date);
+  const dayRow = (d) => `<div class="result" data-rday="${d.id}"><div><div class="name">${esc(d.name)}</div>
+    <div class="sub">${d.exs.length ? d.exs.map((e) => esc(e.ex)).join('・') : '種目なし'}</div></div><div class="kcal">›</div></div>`;
   openSheet(`
     <div class="sheet-title"><h3>筋トレを開始</h3><button class="iconbtn" id="close">✕</button></div>
     ${ui.date !== todayStr() ? `<div class="hint" style="margin-bottom:8px">${dateLabel(ui.date)}の記録として入れます（時間は終了時に入力）</div>` : ''}
-    <button class="btn primary block" id="empty">空のワークアウトで始める</button>
-    ${tpls.length ? `<div class="shop-genre" style="margin-top:16px">テンプレートから始める</div>
-      ${tpls.map((t) => `<div class="result" data-tpl="${t.id}"><div><div class="name">${esc(t.name)}</div><div class="sub">${t.exs.map(esc).join('・')}</div></div><div class="kcal">›</div></div>`).join('')}` : '<div class="hint" style="margin-top:12px">終了するときに、その日の種目をテンプレートとして保存できます。</div>'}`, { short: true });
+    ${r ? `
+      ${nd ? `<button class="btn primary block start-next" data-rday="${nd.id}"><span>${esc(nd.name)}を始める</span><small>${esc(r.name)}・${r.mode === 'week' ? '今日の曜日の日' : '次の日'}</small></button>`
+        : `<div class="hint">${esc(r.name)}：今日の曜日に割り当てた日はありません。下から選んで始められます。</div>`}
+      <div class="shop-genre" style="margin-top:16px">ほかの日を選ぶ</div>
+      ${r.days.filter((d) => !nd || d.id !== nd.id).map(dayRow).join('')}
+      <button class="btn ghost block" id="empty" style="margin-top:14px">ルーティンを使わずに始める</button>`
+    : `<button class="btn primary block" id="empty">空のワークアウトで始める</button>
+      <div class="hint" style="margin-top:12px">ルーティンを作ると、次にやる日の種目とセット数が入った状態で始められます。</div>
+      <button class="btn ghost block" id="mk-rt" style="margin-top:8px">ルーティンを作る</button>`}`, { short: true });
   $('#close').onclick = closeSheet;
-  $('#empty').onclick = () => startWorkout(null);
-  document.querySelectorAll('[data-tpl]').forEach((el) => {
-    el.onclick = () => startWorkout(tpls.find((t) => t.id === el.dataset.tpl));
+  $('#empty').onclick = () => startWorkout();
+  if ($('#mk-rt')) $('#mk-rt').onclick = openNewRoutine;
+  document.querySelectorAll('[data-rday]').forEach((el) => {
+    el.onclick = () => startWorkout(r, r.days.find((d) => d.id === el.dataset.rday));
   });
 }
 
@@ -208,6 +224,7 @@ setInterval(() => {
    画面
    ========================================================= */
 function renderFitness() {
+  migrateTemplates();
   renderDateNav();
   const date = ui.date;
   const wos = workoutsOf(date);
@@ -231,7 +248,6 @@ function renderFitness() {
     ...others.map((e) => `<li class="item" data-ex="${e.id}"><div><div class="name">⚽ ${esc(e.name)}</div><div class="sub">${e.min ? e.min + '分' : '直接入力'}</div></div><div class="kcal">−${fmt(e.kcal)}</div></li>`),
   ].join('');
 
-  const tpls = state.templates || [];
   $('#view-fitness').innerHTML = `
     ${state.active ? activeHtml() : ''}
     <div class="card">
@@ -251,12 +267,7 @@ function renderFitness() {
       <h2>${dateLabel(date)}の記録</h2>
       <ul class="items">${recHtml || '<div class="empty">まだ記録がありません</div>'}</ul>
     </div>
-    <div class="card">
-      <h2>テンプレート <span class="meta">${tpls.length}件</span></h2>
-      ${tpls.length ? tpls.map((t) => `
-        <div class="list-row"><div><div>${esc(t.name)}</div><div class="hint" style="margin:0">${t.exs.map(esc).join('・')}</div></div>
-        <button class="linkbtn danger" data-deltpl="${t.id}">削除</button></div>`).join('') : '<div class="empty">筋トレを終了するときに保存できます</div>'}
-    </div>
+    ${routineCardHtml()}
     <div class="card">
       <h2>休憩タイマー</h2>
       <div class="seg" id="restsel">${REST_CHOICES.map((s) => `<button data-s="${s}" class="${s === restSec() ? 'active' : ''}">${s}秒</button>`).join('')}</div>
@@ -269,14 +280,7 @@ function renderFitness() {
   const v = $('#view-fitness');
   v.querySelectorAll('[data-wo]').forEach((li) => { li.onclick = () => openWorkoutEdit(li.dataset.wo); });
   v.querySelectorAll('[data-ex]').forEach((li) => { li.onclick = () => openExerciseEdit(li.dataset.ex); });
-  v.querySelectorAll('[data-deltpl]').forEach((b) => {
-    b.onclick = () => {
-      const t = tpls.find((x) => x.id === b.dataset.deltpl);
-      if (!confirm(`テンプレート「${t.name}」を削除しますか？`)) return;
-      state.templates = tpls.filter((x) => x.id !== t.id);
-      save(); render();
-    };
-  });
+  bindRoutineCard();
   $('#restsel').querySelectorAll('button').forEach((b) => {
     b.onclick = () => { state.restSec = +b.dataset.s; save(); render(); };
   });
@@ -307,12 +311,17 @@ function exCardHtml(it, i) {
   const info = exInfo(it.ex);
   const prev = exHistory(it.ex, state.active.date)[0];
   const unit = info.kind === 'sec' ? '秒' : '回';
+  const sug = upSuggestion(it, prev);
+  const pl = it.plan;
   return `
     <div class="ex-card" data-i="${i}">
       <div class="ex-head">
         <button class="ex-name" data-hist="${esc(it.ex)}">${esc(it.ex)} <span>›</span></button>
         <button class="iconbtn" data-rmex="${i}" aria-label="種目を削除">✕</button>
       </div>
+      ${pl && pl.rmax ? `<div class="target">目標 ${it.sets.length}セット × ${pl.rmin && pl.rmin !== pl.rmax ? `${pl.rmin}〜` : ''}${pl.rmax}${unit}</div>` : ''}
+      ${sug ? `<div class="suggest">前回 ${sug.n}セットとも${sug.r}${unit}以上できました。<b>${sug.to}kg</b> に上げますか？
+        <div class="acts"><button class="linkbtn" data-up="${i}">上げる</button><button class="linkbtn muted" data-keep="${i}">今回はそのまま</button></div></div>` : ''}
       ${prev ? `<div class="prev">前回 ${prev.date.slice(5).replace('-', '/')}: ${prev.sets.map((s) => setLabel(s, info.kind)).join(', ')}
         <button class="linkbtn" data-copyprev="${i}">前回と同じ</button></div>` : ''}
       <div class="set-head"><span>#</span><span>${info.kind === 'bw' ? '加重kg' : 'kg'}</span><span>${unit}</span><span></span></div>
@@ -391,8 +400,18 @@ function bindActive() {
       save(); render();
     };
   });
+  v.querySelectorAll('[data-up]').forEach((b) => {
+    b.onclick = () => {
+      const it = a.items[+b.dataset.up];
+      const sug = upSuggestion(it, exHistory(it.ex, a.date)[0]);
+      if (sug) it.sets.forEach((s) => { if (!s.done) s.w = sug.to; });
+      it.sug = 'up';
+      save(); render();
+    };
+  });
+  v.querySelectorAll('[data-keep]').forEach((b) => { b.onclick = () => { a.items[+b.dataset.keep].sug = 'keep'; save(); render(); }; });
   v.querySelectorAll('[data-hist]').forEach((b) => { b.onclick = () => openExHistory(b.dataset.hist); });
-  $('#add-exercise').onclick = openStrengthPicker;
+  $('#add-exercise').onclick = () => openStrengthPicker();
   $('#a-cancel').onclick = () => {
     if (!confirm('この筋トレを記録せずに破棄しますか？')) return;
     state.active = null;
@@ -402,7 +421,17 @@ function bindActive() {
 }
 
 /* ---------- 種目を選ぶ ---------- */
-function openStrengthPicker() {
+// ctx: {inUse, onPick(name), back()}。省略時は進行中の筋トレに追加する
+function openStrengthPicker(ctx = null) {
+  ctx = ctx || {
+    inUse: new Set(state.active.items.map((i) => i.ex)),
+    onPick: (name) => {
+      state.active.items.push(newItem(name));
+      save(); closeSheet(); render();
+      setTimeout(() => document.querySelector('.ex-card:last-of-type')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
+    },
+    back: null,
+  };
   const pick = { q: '', part: 'よく使う' };
   const counts = {};
   for (const d of Object.values(state.days)) for (const w of d.workouts || []) if (w.type === 'strength') for (const it of w.items) counts[it.ex] = (counts[it.ex] || 0) + 1;
@@ -410,7 +439,7 @@ function openStrengthPicker() {
   const parts = ['よく使う', ...STRENGTH_PARTS, '自分で追加'];
 
   openSheet(`
-    <div class="sheet-title"><h3>種目を追加</h3><button class="linkbtn" id="custom">新しい種目</button></div>
+    <div class="sheet-title">${ctx.back ? '<button class="linkbtn" id="pk-back">‹ 戻る</button>' : ''}<h3>種目を追加</h3><button class="linkbtn" id="custom">新しい種目</button></div>
     <input class="search" id="q" type="search" placeholder="種目名で検索" autocomplete="off">
     <div class="chips" id="chips"></div>
     <div class="results" id="results"></div>`);
@@ -423,25 +452,22 @@ function openStrengthPicker() {
     else if (pick.part === 'よく使う') list = all().filter((e) => counts[e.name]).sort((x, y) => counts[y.name] - counts[x.name]);
     else if (pick.part === '自分で追加') list = state.customEx || [];
     else list = all().filter((e) => e.part === pick.part);
-    const inUse = new Set(state.active.items.map((i) => i.ex));
+    const inUse = ctx.inUse;
     $('#results').innerHTML = list.length ? list.map((e) => `
       <div class="result" data-name="${esc(e.name)}"><div><div class="name">${esc(e.name)}${inUse.has(e.name) ? '<span class="tag">追加済み</span>' : ''}</div>
       <div class="sub">${e.part}・${e.kind === 'sec' ? '秒' : e.kind === 'bw' ? '自重' : '重さ×回数'}</div></div><div class="kcal">＋</div></div>`).join('')
       : `<div class="empty" style="padding:16px 4px">${pick.part === 'よく使う' ? 'まだ記録がありません。部位から選んでください。' : '見つかりません。「新しい種目」から追加できます。'}</div>`;
     $('#results').querySelectorAll('[data-name]').forEach((el) => {
-      el.onclick = () => {
-        state.active.items.push(newItem(el.dataset.name));
-        save(); closeSheet(); render();
-        setTimeout(() => document.querySelector('.ex-card:last-of-type')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
-      };
+      el.onclick = () => ctx.onPick(el.dataset.name);
     });
   };
   $('#q').oninput = (e) => { pick.q = e.target.value.trim(); draw(); };
-  $('#custom').onclick = openCustomExercise;
+  $('#custom').onclick = () => openCustomExercise(ctx);
+  if (ctx.back) $('#pk-back').onclick = ctx.back;
   draw();
 }
 
-function openCustomExercise() {
+function openCustomExercise(ctx) {
   openSheet(`
     <div class="sheet-title"><h3>新しい種目</h3><button class="iconbtn" id="close">✕</button></div>
     <div class="form">
@@ -453,14 +479,14 @@ function openCustomExercise() {
     </div>
     <div class="btnrow"><button class="btn ghost" id="back">戻る</button><button class="btn primary" id="ok">追加</button></div>`, { short: true });
   $('#close').onclick = closeSheet;
-  $('#back').onclick = openStrengthPicker;
+  $('#back').onclick = () => openStrengthPicker(ctx);
   $('#ok').onclick = () => {
     const name = $('#c-name').value.trim();
     if (!name) { toast('種目名を入れてください'); return; }
     if (exInfo(name).part !== 'その他') { toast('同じ名前の種目があります'); return; }
     state.customEx = [{ name, part: $('#c-part').value, kind: $('#c-kind').value }, ...(state.customEx || [])];
-    state.active.items.push(newItem(name));
-    save(); closeSheet(); render();
+    save();
+    ctx.onPick(name);
   };
 }
 
@@ -469,7 +495,7 @@ function openFinishSheet() {
   const a = state.active;
   const items = a.items.map((it) => ({ ex: it.ex, sets: it.sets.filter((s) => s.done || s.r > 0).map((s) => ({ w: s.w || 0, r: s.r })) })).filter((it) => it.sets.length);
   if (!items.length) { toast('記録したセットがありません'); return; }
-  const f = { min: a.manual ? null : Math.max(1, Math.round(elapsedMin())), intensity: a.intensity || 'normal', hr: a.hr, saveTpl: false, tplName: a.title || '' };
+  const f = { min: a.manual ? null : Math.max(1, Math.round(elapsedMin())), intensity: a.intensity || 'normal', hr: a.hr };
 
   openSheet(`
     <div class="sheet-title"><h3>筋トレを記録</h3><button class="iconbtn" id="close">✕</button></div>
@@ -484,8 +510,6 @@ function openFinishSheet() {
       </div>
       <div class="nutri" style="grid-template-columns:1fr 2fr"><div><div class="l">消費</div><div class="v" id="f-kcal"></div></div><div><div class="l">計算方法</div><div class="v" style="font-size:12px;font-weight:600" id="f-method"></div></div></div>
       <div class="hint">${items.length}種目・${items.reduce((x, i) => x + i.sets.length, 0)}セット</div>
-      <label class="check"><input type="checkbox" id="f-tpl"> この種目の組み合わせをテンプレートとして保存</label>
-      <div id="tplwrap" hidden><label>テンプレート名</label><input type="text" id="f-tplname" value="${esc(f.tplName)}" placeholder="例: 胸の日"></div>
     </div>
     <div class="btnrow"><button class="btn ghost" id="back">戻る</button><button class="btn primary" id="ok">記録する</button></div>`, { short: true });
 
@@ -498,19 +522,15 @@ function openFinishSheet() {
   $('#f-min').oninput = (e) => { f.min = num(e.target.value); calc(); };
   $('#f-hr').oninput = (e) => { f.hr = num(e.target.value); calc(); };
   $('#f-int').querySelectorAll('button').forEach((b) => { b.onclick = () => { f.intensity = b.dataset.k; calc(); }; });
-  $('#f-tpl').onchange = (e) => { $('#tplwrap').hidden = !e.target.checked; };
   $('#close').onclick = closeSheet;
   $('#back').onclick = closeSheet;
   $('#ok').onclick = () => {
     if (!(f.min > 0)) { toast('時間を入れてください'); return; }
     const r = strengthKcal(f, a.date);
     const rec = { type: 'strength', id: a.id, title: a.title.trim(), min: f.min, intensity: f.intensity, hr: f.hr || null, items, kcal: r0(r.kcal), method: r.method };
+    if (a.rid) { rec.rid = a.rid; rec.rday = a.rday; }
     const d = day(a.date, true);
     d.workouts = [...(d.workouts || []), rec];
-    if ($('#f-tpl').checked) {
-      const name = $('#f-tplname').value.trim() || rec.title || '筋トレ';
-      state.templates = [{ id: uid(), name, exs: items.map((i) => i.ex) }, ...(state.templates || [])];
-    }
     state.active = null;
     save(); closeSheet(); render();
     toast(`記録しました（−${fmt(rec.kcal)}kcal）`);
