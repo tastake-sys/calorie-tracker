@@ -32,7 +32,7 @@ for (const file of readdirSync(dir).filter((f) => f.endsWith('.json') && !f.star
     }
     items.push([name, Math.round(kcal), p, f, c]);
   }
-  shops.push({ id: file.replace(/\.json$/, ''), chain: d.chain, yomi: d.yomi || '', genre: d.genre, source: d.source, asOf: d.asOf || null, carbNote: d.carbNote || 'carb', verified: d.verified !== false, items });
+  shops.push({ id: file.replace(/\.json$/, ''), chain: d.chain, yomi: d.yomi || '', genre: d.genre, source: d.source, asOf: d.asOf || null, carbNote: d.carbNote || 'carb', verified: d.verified !== false, ...(d.pfcEstimated === true ? { pfcEst: true } : {}), items });
 }
 
 shops.sort((a, b) => GENRES.indexOf(a.genre) - GENRES.indexOf(b.genre) || a.chain.localeCompare(b.chain, 'ja'));

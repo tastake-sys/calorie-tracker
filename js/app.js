@@ -241,7 +241,7 @@ function renderToday() {
         <ul class="items">
           ${items.map((f) => `
             <li class="item" data-food="${f.id}">
-              <div><div class="name">${esc(f.name)}</div><div class="sub">${esc(qtyLabel(f))}・P${r1(f.p)} F${r1(f.f)} C${r1(f.c)}</div></div>
+              <div><div class="name">${esc(f.name)}</div><div class="sub">${esc(qtyLabel(f))}・P${r1(f.p)} F${r1(f.f)} C${r1(f.c)}${f.shop?.pfcEst ? '（推定）' : ''}</div></div>
               <div class="kcal">${fmt(f.kcal)}</div>
             </li>`).join('')}
         </ul>
@@ -443,7 +443,7 @@ function openFoodPicker(meal) {
     if (inChain()) {
       const s = SHOPS.find((x) => x.id === pick.chain);
       head = `<div class="chain-head"><button class="linkbtn" id="chain-back">‹ お店一覧</button>
-        <span><b>${esc(s.chain)}</b>・${s.items.length}品・<a href="${esc(s.source)}" target="_blank" rel="noopener">公式の栄養成分</a>${s.asOf ? `（${esc(s.asOf)}時点）` : ''}・${s.verified ? '公式資料と照合済み' : '<span style="color:var(--warn)">未照合（公式サイトから自動で集めた値）</span>'}</span></div>`;
+        <span><b>${esc(s.chain)}</b>・${s.items.length}品・<a href="${esc(s.source)}" target="_blank" rel="noopener">公式の栄養成分</a>${s.asOf ? `（${esc(s.asOf)}時点）` : ''}・${s.verified ? '公式資料と照合済み' : '<span style="color:var(--warn)">未照合（公式サイトから自動で集めた値）</span>'}${s.pfcEst ? '・<span style="color:var(--warn)">PFCは推定（公式はカロリーのみ公開）</span>' : ''}</span></div>`;
       const mine = shopFoods().filter((f) => f.shop.id === pick.chain);
       list = pick.q ? matchAll(mine, pick.q) : mine;
     } else if (pick.q) {
@@ -462,7 +462,7 @@ function openFoodPicker(meal) {
     $('#results').innerHTML = head + (list.length
       ? shown.map((f) => `
           <div class="result" data-key="${esc(f.key)}">
-            <div><div class="name">${esc(f.item || f.name)}${f.mine ? '<span class="tag">マイ</span>' : ''}</div><div class="sub">${f.chain && !inChain() ? `${esc(f.chain)}・` : ''}${esc(f.unit)}・P${r1(f.p)} F${r1(f.f)} C${r1(f.c)}</div></div>
+            <div><div class="name">${esc(f.item || f.name)}${f.mine ? '<span class="tag">マイ</span>' : ''}</div><div class="sub">${f.chain && !inChain() ? `${esc(f.chain)}・` : ''}${esc(f.unit)}・P${r1(f.p)} F${r1(f.f)} C${r1(f.c)}${f.shop?.pfcEst ? '（推定）' : ''}</div></div>
             <div class="kcal">${fmt(f.kcal)} kcal</div>
           </div>`).join('') + (list.length > shown.length ? `<div class="empty" style="padding:12px 4px">ほか${list.length - shown.length}件。言葉を足して絞り込んでください。</div>` : '')
       : `<div class="empty" style="padding:16px 4px">${pick.q ? '見つかりませんでした。「手入力」から追加できます。' : pick.cat === '最近' ? '最近使った食品はまだありません' : pick.cat === 'マイ食品' ? 'マイ食品はまだありません。「手入力」で保存できます。' : ''}</div>`);
@@ -969,7 +969,7 @@ function renderSettings() {
       <h2>マイ食品 <span class="meta">${state.myFoods.length}件</span></h2>
       ${state.myFoods.length ? state.myFoods.map((f) => `
         <div class="list-row">
-          <div><div>${esc(f.name)}</div><div class="hint" style="margin:0">${esc(f.unit)}・${fmt(f.kcal)}kcal・P${r1(f.p)} F${r1(f.f)} C${r1(f.c)}</div></div>
+          <div><div>${esc(f.name)}</div><div class="hint" style="margin:0">${esc(f.unit)}・${fmt(f.kcal)}kcal・P${r1(f.p)} F${r1(f.f)} C${r1(f.c)}${f.shop?.pfcEst ? '（推定）' : ''}</div></div>
           <button class="linkbtn danger" data-delfood="${f.id}">削除</button>
         </div>`).join('') : '<div class="empty">食事の「手入力」で保存した食品がここに並びます</div>'}
     </div>

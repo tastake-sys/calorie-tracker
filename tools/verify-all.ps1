@@ -15,7 +15,7 @@ foreach ($f in Get-ChildItem $rawDir -Filter *.json) {
   $id = $f.BaseName
   $done = Join-Path $shop "$id.json"
   if ((Test-Path $done) -and ((Get-Content -Raw -Encoding UTF8 $done) -match '"verified":\s*true')) { continue }  # 照合済みは飛ばす
-  $raw = (Get-Content -Raw -Encoding UTF8 $f.FullName) -replace '^\s*```(json)?', '' -replace '```\s*$', ''
+  $raw = (Get-Content -Raw -Encoding UTF8 $f.FullName) -replace '(?s)^[^{]*', '' -replace '```\s*$', ''
   try { $d = $raw | ConvertFrom-Json } catch { "$id`tJSONではない"; continue }
   if ($d.error) { "$id`tGeminiが失敗: $($d.error)"; continue }
   $src = [string]$d.source
