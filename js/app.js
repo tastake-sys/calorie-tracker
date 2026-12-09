@@ -241,7 +241,7 @@ function renderToday() {
         <ul class="items">
           ${items.map((f) => `
             <li class="item" data-food="${f.id}">
-              <div><div class="name">${esc(f.name)}</div><div class="sub">${esc(qtyLabel(f))}・P${r1(f.p)} F${r1(f.f)} C${r1(f.c)}${f.shop?.pfcEst ? '（推定）' : ''}</div></div>
+              <div><div class="name">${esc(f.name)}</div><div class="sub">${esc(qtyLabel(f))}・P${r1(f.p)} F${r1(f.f)} C${r1(f.c)}</div></div>
               <div class="kcal">${fmt(f.kcal)}</div>
             </li>`).join('')}
         </ul>
@@ -371,8 +371,46 @@ function closeSheet() {
 $('#sheet-backdrop').onclick = closeSheet;
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
 
-/* ---------- 食品を選ぶ ---------- */
-function allFoods() {
+/* ---------- ご意見箱（Googleフォームに送る。記録データは送らない） ---------- */
+const FEEDBACK_URL = 'https://docs.google.com/forms/d/e/1FAIpQLScT4d_yjsnaJOefDbGcG7z8fuavjTuWts7xMsDRVLAghFQPhw/formResponse';
+const FEEDBACK_ENTRY = { text: 'entry.866192120', screen: 'entry.1538385586', version: 'entry.1700730853' };
+const FEEDBACK_SCREENS = ['全体', '今日', '食事を選ぶ', 'フィットネス（筋トレ）', 'フィットネス（有酸素・その他）', 'グラフ', '設定', 'その他'];
+async function appVersion() {
+  try { return (await caches.keys()).find((k) => k.startsWith('calorie-'))?.replace('calorie-', '') || '不明'; } catch { return '不明'; }
+}
+function openFeedback() {
+  openSheet(`
+    <div class="sheet-title"><h3>ご意見・ご要望</h3><button class="iconbtn" id="close">✕</button></div>
+    <div class="form">
+      <div><label>どの画面について</label><select id="fb-screen">${FEEDBACK_SCREENS.map((s) => `<option>${s}</option>`).join('')}</select></div>
+      <div><label>内容</label><textarea id="fb-text" maxlength="2000" placeholder="例: 筋トレの記録で、前回の重さをもっと見やすくしてほしい"></textarea></div>
+      <div class="hint">送られるのは、この文章・画面・アプリのバージョンだけです。体重や食事などの記録は送られません。返信はできません。</div>
+      <button class="btn primary block" id="fb-send">送る</button>
+    </div>`);
+  $('#close').onclick = closeSheet;
+  $('#fb-send').onclick = async () => {
+    const text = $('#fb-text').value.trim();
+    if (!text) { toast('内容を書いてください'); return; }
+    if (!navigator.onLine) { toast('ネットにつながっていません。つながってから送ってください'); return; }
+    const btn = $('#fb-send');
+    btn.disabled = true; btn.textContent = '送っています…';
+    const body = new URLSearchParams({
+      [FEEDBACK_ENTRY.text]: text,
+      [FEEDBACK_ENTRY.screen]: $('#fb-screen').value,
+      [FEEDBACK_ENTRY.version]: await appVersion(),
+    });
+    try {
+      // Googleフォームは中身を返さない（no-cors）。通信に失敗したときだけ catch に来る
+      await fetch(FEEDBACK_URL, { method: 'POST', mode: 'no-cors', body });
+      closeSheet(); toast('送りました。ありがとうございます');
+    } catch {
+      btn.disabled = false; btn.textContent = '送る';
+      toast('送れませんでした。時間をおいてもう一度お試しください');
+    }
+  };
+}
+
+/* ---------- 食品を選ぶ ---------- */function allFoods() {
   const mine = state.myFoods.map((f) => ({ ...f, key: 'm' + f.id, cat: 'マイ食品', mine: true, yomi: '' }));
   return [...mine, ...BUILTIN_FOODS];
 }
@@ -969,7 +1007,7 @@ function renderSettings() {
       <h2>マイ食品 <span class="meta">${state.myFoods.length}件</span></h2>
       ${state.myFoods.length ? state.myFoods.map((f) => `
         <div class="list-row">
-          <div><div>${esc(f.name)}</div><div class="hint" style="margin:0">${esc(f.unit)}・${fmt(f.kcal)}kcal・P${r1(f.p)} F${r1(f.f)} C${r1(f.c)}${f.shop?.pfcEst ? '（推定）' : ''}</div></div>
+          <div><div>${esc(f.name)}</div><div class="hint" style="margin:0">${esc(f.unit)}・${fmt(f.kcal)}kcal・P${r1(f.p)} F${r1(f.f)} C${r1(f.c)}</div></div>
           <button class="linkbtn danger" data-delfood="${f.id}">削除</button>
         </div>`).join('') : '<div class="empty">食事の「手入力」で保存した食品がここに並びます</div>'}
     </div>
@@ -990,8 +1028,16 @@ function renderSettings() {
         <button class="linkbtn danger" id="reset">削除</button>
       </div>
     </div>
+    <div class="card">
+      <h2>ご意見・ご要望</h2>
+      <div class="list-row">
+        <div><div>ご意見箱</div><div class="hint" style="margin:0">使いにくい所や、ほしい機能を送れます</div></div>
+        <button class="linkbtn" id="feedback">書く</button>
+      </div>
+    </div>
     <div class="foot">カロリー管理 v1.0 ・ データはこの端末内にのみ保存されています</div>`;
 
+  $('#feedback').onclick = openFeedback;
   $('#psave').onclick = () => {
     const p = readProfileForm();
     if (!p) return;
