@@ -443,7 +443,7 @@ function openFoodPicker(meal) {
     if (inChain()) {
       const s = SHOPS.find((x) => x.id === pick.chain);
       head = `<div class="chain-head"><button class="linkbtn" id="chain-back">‹ お店一覧</button>
-        <span><b>${esc(s.chain)}</b>・${s.items.length}品・<a href="${esc(s.source)}" target="_blank" rel="noopener">公式の栄養成分</a>${s.asOf ? `（${esc(s.asOf)}時点）` : ''}</span></div>`;
+        <span><b>${esc(s.chain)}</b>・${s.items.length}品・<a href="${esc(s.source)}" target="_blank" rel="noopener">公式の栄養成分</a>${s.asOf ? `（${esc(s.asOf)}時点）` : ''}・${s.verified ? '公式資料と照合済み' : '<span style="color:var(--warn)">未照合（公式サイトから自動で集めた値）</span>'}</span></div>`;
       const mine = shopFoods().filter((f) => f.shop.id === pick.chain);
       list = pick.q ? matchAll(mine, pick.q) : mine;
     } else if (pick.q) {

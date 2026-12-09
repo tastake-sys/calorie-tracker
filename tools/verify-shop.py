@@ -41,8 +41,19 @@ for it in items:
     vals = [norm(it.get('kcal')), norm(it.get('p')), norm(it.get('f')), norm(it.get('c'))]
     (ok if found(vals) else ng).append(it)
 
-print(f"{data.get('chain')}: {len(items)}品中 {len(ok)}品が公式資料と一致 / 不一致 {len(ng)}品")
-for it in ng[:40]:
-    print(f"  不一致: {it['name']}  {it.get('kcal')} {it.get('p')} {it.get('f')} {it.get('c')}")
-if len(ng) > 40:
-    print(f'  ...ほか{len(ng) - 40}品')
+if '--write' in sys.argv:
+    # 一致したメニューだけを確認済みデータとして書き出す（一致が9割未満なら書き出さない）
+    out = sys.argv[sys.argv.index('--write') + 1]
+    if items and len(ok) / len(items) >= 0.9:
+        data['items'] = ok
+        data['verified'] = True
+        json.dump(data, open(out, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+        print(f"{len(items)}品中{len(ok)}品一致 → 一致分を取り込み" + (f"（不一致{len(ng)}品は除外）" if ng else ''))
+    else:
+        print(f"{len(items)}品中{len(ok)}品一致 → 一致が少ないので取り込まない（要確認）")
+else:
+    print(f"{data.get('chain')}: {len(items)}品中 {len(ok)}品が公式資料と一致 / 不一致 {len(ng)}品")
+    for it in ng[:40]:
+        print(f"  不一致: {it['name']}  {it.get('kcal')} {it.get('p')} {it.get('f')} {it.get('c')}")
+    if len(ng) > 40:
+        print(f'  ...ほか{len(ng) - 40}品')
