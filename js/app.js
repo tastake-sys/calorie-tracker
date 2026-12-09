@@ -7,7 +7,7 @@ const STORE_KEY = 'calorie-tracker-v1';
 const KCAL_PER_KG = 7200;
 
 function emptyState() {
-  return { version: 1, profile: null, days: {}, myFoods: [], recent: [] };
+  return { version: 1, profile: null, days: {}, myFoods: [], recent: [], active: null, templates: [], customEx: [], restSec: 90 };
 }
 
 function loadState() {
@@ -79,14 +79,15 @@ function toast(msg) {
 function day(date, create = false) {
   let d = state.days[date];
   if (!d && create) {
-    d = state.days[date] = { weight: null, steps: null, foods: [], exercises: [] };
+    d = state.days[date] = { weight: null, steps: null, foods: [], exercises: [], workouts: [] };
   }
-  return d || { weight: null, steps: null, foods: [], exercises: [] };
+  if (d && !d.workouts) d.workouts = [];
+  return d || { weight: null, steps: null, foods: [], exercises: [], workouts: [] };
 }
 
 function cleanupDay(date) {
   const d = state.days[date];
-  if (d && !d.weight && !d.steps && !d.foods.length && !d.exercises.length) delete state.days[date];
+  if (d && !d.weight && !d.steps && !d.foods.length && !d.exercises.length && !(d.workouts || []).length) delete state.days[date];
 }
 
 /* =========================================================
@@ -162,7 +163,7 @@ function summary(date) {
   const t = targets(date);
   const sum = (k) => d.foods.reduce((a, f) => a + (f[k] || 0), 0);
   const intake = sum('kcal');
-  const ex = d.exercises.reduce((a, e) => a + e.kcal, 0);
+  const ex = d.exercises.reduce((a, e) => a + e.kcal, 0) + (d.workouts || []).reduce((a, w) => a + w.kcal, 0);
   const st = stepsKcal(d.steps, date);
   const burn = t.maintain + ex + st;
   return {
@@ -183,7 +184,7 @@ const ui = {
 function setTab(tab) {
   ui.tab = tab;
   document.querySelectorAll('.tabbar button').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
-  ['today', 'graph', 'settings'].forEach((v) => { $('#view-' + v).hidden = v !== tab; });
+  ['today', 'fitness', 'graph', 'settings'].forEach((v) => { $('#view-' + v).hidden = v !== tab; });
   render();
   window.scrollTo(0, 0);
 }
@@ -192,6 +193,7 @@ function render() {
   if (!state.profile) { renderOnboarding(); return; }
   $('#tabbar').hidden = false;
   if (ui.tab === 'today') renderToday();
+  else if (ui.tab === 'fitness') renderFitness();
   else if (ui.tab === 'graph') renderGraph();
   else renderSettings();
 }
@@ -199,7 +201,7 @@ function render() {
 /* =========================================================
    今日
    ========================================================= */
-function renderToday() {
+function renderDateNav() {
   const isToday = ui.date === todayStr();
   $('#topbar').innerHTML = `
     <button class="iconbtn" id="prev" aria-label="前の日">‹</button>
@@ -209,7 +211,10 @@ function renderToday() {
   $('#prev').onclick = () => { ui.date = addDays(ui.date, -1); render(); };
   $('#next').onclick = () => { ui.date = addDays(ui.date, 1); render(); };
   if (!isToday) $('#go-today').onclick = () => { ui.date = todayStr(); render(); };
+}
 
+function renderToday() {
+  renderDateNav();
   const s = summary(ui.date);
   const d = day(ui.date);
   const remain = s.t.intake - s.intake;
@@ -243,13 +248,21 @@ function renderToday() {
       </div>`;
   }).join('');
 
-  const exHtml = d.exercises.length
-    ? d.exercises.map((e) => `
-        <li class="item" data-ex="${e.id}">
-          <div><div class="name">${esc(e.name)}</div><div class="sub">${e.min ? e.min + '分' : '直接入力'}</div></div>
+  const exRows = [
+    ...workoutsOf(ui.date).map((w) => ({
+      name: w.type === 'strength' ? `💪 ${w.title || '筋トレ'}` : `🏃 ${CARDIO.find((a) => a.key === w.act)?.name || w.act}`,
+      sub: `${r0(w.min)}分`, kcal: w.kcal,
+    })),
+    ...d.exercises.map((e) => ({ name: `⚽ ${e.name}`, sub: e.min ? e.min + '分' : '直接入力', kcal: e.kcal })),
+  ];
+  const exHtml = (state.active ? `<li class="item go-fit"><div><div class="name">💪 筋トレ中…</div><div class="sub">終了すると消費に入ります</div></div><div class="kcal">›</div></li>` : '') +
+    (exRows.length
+      ? exRows.map((e) => `
+        <li class="item go-fit">
+          <div><div class="name">${esc(e.name)}</div><div class="sub">${esc(e.sub)}</div></div>
           <div class="kcal">−${fmt(e.kcal)}</div>
         </li>`).join('')
-    : '<div class="empty">まだ記録がありません</div>';
+      : '<div class="empty">まだ記録がありません</div>');
 
   $('#view-today').innerHTML = `
     <div class="card">
@@ -304,7 +317,7 @@ function renderToday() {
     </div>
 
     <div class="card">
-      <h2>運動 <button class="addbtn" id="add-ex">＋ 追加</button></h2>
+      <h2>運動 <button class="addbtn" id="add-ex">フィットネスで記録 ›</button></h2>
       <ul class="items">${exHtml}</ul>
     </div>
 
@@ -314,7 +327,8 @@ function renderToday() {
   v.querySelectorAll('[data-add-food]').forEach((b) => { b.onclick = () => openFoodPicker(b.dataset.addFood); });
   v.querySelectorAll('[data-food]').forEach((li) => { li.onclick = () => openFoodEdit(li.dataset.food); });
   v.querySelectorAll('[data-ex]').forEach((li) => { li.onclick = () => openExerciseEdit(li.dataset.ex); });
-  $('#add-ex').onclick = openExercisePicker;
+  $('#add-ex').onclick = () => setTab('fitness');
+  v.querySelectorAll('.go-fit').forEach((li) => { li.onclick = () => setTab('fitness'); });
 
   $('#in-weight').onchange = (e) => {
     const w = num(e.target.value);
@@ -904,7 +918,7 @@ function readProfileForm() {
 
 function renderOnboarding() {
   $('#tabbar').hidden = true;
-  ['today', 'graph'].forEach((v) => { $('#view-' + v).hidden = true; });
+  ['today', 'fitness', 'graph'].forEach((v) => { $('#view-' + v).hidden = true; });
   $('#view-settings').hidden = false;
   $('#topbar').innerHTML = '<h1>はじめに</h1>';
   $('#view-settings').innerHTML = `
