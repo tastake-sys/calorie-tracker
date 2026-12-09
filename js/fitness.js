@@ -236,7 +236,7 @@ function renderFitness() {
     ${state.active ? activeHtml() : ''}
     <div class="card">
       <div class="stats" style="grid-template-columns:repeat(4,1fr)">
-        <div class="stat"><div class="label">運動の消費</div><div class="value">${fmt(st + ca + ot)}<small>kcal</small></div></div>
+        <div class="stat"><div class="label">運動の消費 ${infoBtn('fitcalc')}</div><div class="value">${fmt(st + ca + ot)}<small>kcal</small></div></div>
         <div class="stat"><div class="label">筋トレ</div><div class="value" style="font-size:15px">${fmt(st)}</div></div>
         <div class="stat"><div class="label">有酸素</div><div class="value" style="font-size:15px">${fmt(ca)}</div></div>
         <div class="stat"><div class="label">その他</div><div class="value" style="font-size:15px">${fmt(ot)}</div></div>

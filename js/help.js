@@ -1,0 +1,162 @@
+'use strict';
+// ⓘ ボタンで出す説明。数字はその人のプロフィールに合わせて出す。app.js より先に読み込む
+
+function infoBtn(key) {
+  return `<button class="info" data-info="${key}" aria-label="説明を見る">i</button>`;
+}
+
+const HELP = {
+  deficit() {
+    const t = targets(todayStr());
+    const w = t.weight;
+    const lo = r0((w * 0.005 * KCAL_PER_KG) / 7), hi = r0((w * 0.01 * KCAL_PER_KG) / 7);
+    const cur = r0(t.deficit);
+    let verdict = '';
+    if (cur <= 0) verdict = '今は減量の設定になっていません（目標体重と目標日を入れると計算します）。';
+    else if (cur < 250) verdict = `今の設定は −${fmt(cur)}kcal/日。ゆるやかなペースです。筋トレで筋肉を増やしながら進めたい人に向いています。`;
+    else if (cur <= Math.max(500, hi)) verdict = `今の設定は −${fmt(cur)}kcal/日。おすすめの範囲です。`;
+    else if (cur <= 1000) verdict = `今の設定は −${fmt(cur)}kcal/日。やや速いペースです。続けるのがつらければ目標日を延ばしてください。`;
+    else verdict = `今の設定は −${fmt(cur)}kcal/日。速すぎます。筋肉が落ちてリバウンドしやすいので、目標日を延ばしてください。`;
+    return {
+      title: '1日どれくらい減らせばいい？',
+      html: `
+        <p class="lead">一般的な目安は <b>1日 −300〜−500kcal</b> です。</p>
+        <div class="help-box">${verdict}</div>
+        <h4>理由</h4>
+        <ul>
+          <li>体脂肪1kg ≒ 7,200kcal。1日−500kcalで1か月に約2kg減ります。</li>
+          <li>筋肉を落とさないペースは<b>1週間に体重の0.5〜1%</b>。あなた（${r1(w)}kg）なら週${r1(w * 0.005)}〜${r1(w * 0.01)}kg＝<b>1日 −${fmt(lo)}〜−${fmt(hi)}kcal</b>です。</li>
+        </ul>
+        <table class="help-table">
+          <tr><th>1日の差</th><th>1か月</th><th>向いている人</th></tr>
+          <tr><td>−250</td><td>約1kg</td><td>無理なく長く続けたい</td></tr>
+          <tr class="hl"><td>−500</td><td>約2kg</td><td>標準。迷ったらここ</td></tr>
+          <tr><td>−750</td><td>約3kg</td><td>体重が多めの人。短期間だけ</td></tr>
+          <tr><td>−1,000〜</td><td>4kg〜</td><td>おすすめしない</td></tr>
+        </table>
+        <h4>守ること</h4>
+        <ul>
+          <li>食べる量を基礎代謝（${fmt(t.bmr)}kcal）より下げない。アプリは自動でこれより下げません。</li>
+          <li>たんぱく質をしっかりとる（体重1kgあたり1.2〜1.6g）。</li>
+          <li>筋トレを続けると、減るのが脂肪中心になります。</li>
+          <li>体重は水分で日に1〜2kg上下します。グラフの7日平均で判断してください。</li>
+        </ul>
+        <h4>このアプリでの設定</h4>
+        <p>設定の「目標体重」と「目標日」から自動で計算します。−300〜−500kcalになるように目標日を調整してください。</p>
+        <p class="note">持病がある人、薬を飲んでいる人、妊娠中の人は、医師に相談してから進めてください。</p>`,
+    };
+  },
+
+  target() {
+    const t = targets(todayStr());
+    return {
+      title: '目標カロリーの決め方',
+      html: `
+        <ol>
+          <li><b>基礎代謝</b> ${fmt(t.bmr)}kcal：何もしなくても使うエネルギー（Mifflin-St Jeor式。性別・年齢・身長・体重から計算）</li>
+          <li><b>維持カロリー</b> ${fmt(t.maintain)}kcal：基礎代謝 × 活動レベル ${state.profile.activity}</li>
+          <li><b>目標摂取</b> ${fmt(t.intake)}kcal：維持カロリー − 1日の不足 ${fmt(t.deficit)}kcal</li>
+        </ol>
+        <p>運動や歩数で消費した分は「消費」に足されます。「収支」がマイナスなら、その日は減る方向です。</p>
+        <p>運動した日に食べる量を増やすかどうかは自由です。収支がマイナスのままなら予定どおり進みます。</p>
+        <button class="linkbtn" data-info="deficit">1日どれくらい減らせばいい？ ›</button>`,
+    };
+  },
+
+  pfc() {
+    const t = targets(todayStr());
+    return {
+      title: 'PFC（たんぱく質・脂質・炭水化物）',
+      html: `
+        <table class="help-table">
+          <tr><th></th><th>今日の目標</th><th>決め方</th></tr>
+          <tr><td>たんぱく質</td><td>${r0(t.protein)}g</td><td>体重 × ${state.profile.proteinPerKg || 1.6}g</td></tr>
+          <tr><td>脂質</td><td>${r0(t.fat)}g</td><td>目標カロリーの25%</td></tr>
+          <tr><td>炭水化物</td><td>${r0(t.carb)}g</td><td>残り</td></tr>
+        </table>
+        <h4>たんぱく質の目安（体重1kgあたり）</h4>
+        <ul>
+          <li>健康維持：1.0g</li>
+          <li>減量中：1.2〜1.6g（筋肉を守る）</li>
+          <li>筋トレで筋肉を増やしたい：1.6〜2.0g</li>
+        </ul>
+        <p>設定の「たんぱく質の目標」で変えられます。</p>
+        <h4>とり方のコツ</h4>
+        <ul>
+          <li>毎食に肉・魚・卵・大豆製品のどれかを入れる</li>
+          <li>足りない日はサラダチキン、ゆで卵、ギリシャヨーグルト、プロテインで補う</li>
+          <li>脂質は1gで9kcalと高いので、揚げ物が続くとカロリーが増えやすい</li>
+        </ul>
+        <p class="note">腎臓の病気がある人は、たんぱく質の量を医師に相談してください。</p>`,
+    };
+  },
+
+  activity() {
+    return {
+      title: '活動レベルの選び方',
+      html: `
+        <p><b>運動と歩数を除いた、普段の生活</b>で選んでください。運動と歩数は別に記録して足すので、ここに含めると二重に数えてしまいます。</p>
+        <table class="help-table">
+          ${ACTIVITY_LEVELS.map((a) => `<tr><td>${a.label}</td><td>×${a.value}</td><td>${a.desc}</td></tr>`).join('')}
+        </table>
+        <p>迷ったら低いほうを選んでください。2〜3週間記録して、収支のわりに体重が減りすぎるなら1段上げ、減らないなら1段下げます。</p>`,
+    };
+  },
+
+  weight() {
+    return {
+      title: '体重の見方',
+      html: `
+        <ul>
+          <li>体重は水分・食事・塩分・便通で<b>1日に1〜2kg</b>上下します。1日の増減で一喜一憂しないでください。</li>
+          <li>青い線の<b>7日平均</b>が下がっていれば順調です。</li>
+          <li>はかるのは<b>毎朝、トイレのあと・食事の前</b>がおすすめです。条件をそろえるとぶれが小さくなります。</li>
+          <li>2〜3週間たっても7日平均が動かないなら、収支の見直し（記録漏れ、活動レベルが高すぎないか）を。</li>
+        </ul>
+        <p>「期間のまとめ」の「収支から見た体重変化」と実際の変化を比べると、記録のずれがわかります。</p>`,
+    };
+  },
+
+  fitcalc() {
+    return {
+      title: '運動の消費カロリーの計算',
+      html: `
+        <p>入れた項目が多いほど精しい方法で計算します。</p>
+        <table class="help-table">
+          <tr><th>入れた項目</th><th>計算方法</th></tr>
+          <tr><td>平均心拍数</td><td>Keytel式（心拍・年齢・体重・性別）</td></tr>
+          <tr><td>ワット数</td><td>バイク：仕事量 ÷ 効率24%／ローイング：Concept2の式</td></tr>
+          <tr><td>距離と時間</td><td>ACSM式（速度と傾斜から酸素の使用量を出す）</td></tr>
+          <tr><td>時間だけ</td><td>(METs − 1) × 体重 × 時間 × 1.05</td></tr>
+        </table>
+        <ul>
+          <li>どの方法も、安静にしていても使う分（基礎代謝に含まれる分）を引いた<b>運動で増えた分</b>だけを数えます。</li>
+          <li>筋トレを心拍数で計算すると高めに出やすいです。</li>
+          <li>スマートウォッチの数字を直接入れるときは「アクティブカロリー」を使ってください。</li>
+        </ul>
+        <h4>減量中の運動のコツ</h4>
+        <ul>
+          <li>筋トレは週2〜3回。筋肉を守り、リバウンドしにくくなります。</li>
+          <li>有酸素は「食べる量を減らしすぎない」ための上乗せと考えると続きます。</li>
+          <li>運動で消費した分を全部食べ返すと減りません。半分くらいまでが目安です。</li>
+        </ul>`,
+    };
+  },
+};
+
+function openHelp(key) {
+  const h = HELP[key]?.();
+  if (!h) return;
+  openSheet(`
+    <div class="sheet-title"><h3>${h.title}</h3><button class="iconbtn" id="close">✕</button></div>
+    <div class="help">${h.html}</div>`, { short: true });
+  $('#close').onclick = closeSheet;
+}
+
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-info]');
+  if (!b) return;
+  e.preventDefault();
+  e.stopPropagation();
+  openHelp(b.dataset.info);
+}, true);

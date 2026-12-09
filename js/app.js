@@ -281,13 +281,13 @@ function renderToday() {
         </div>
         <div class="stats">
           <div class="stat"><div class="label">摂取</div><div class="value">${fmt(s.intake)}<small>kcal</small></div></div>
-          <div class="stat"><div class="label">目標</div><div class="value">${fmt(s.t.intake)}<small>kcal</small></div></div>
+          <div class="stat"><div class="label">目標 ${infoBtn('target')}</div><div class="value">${fmt(s.t.intake)}<small>kcal</small></div></div>
           <div class="stat"><div class="label">消費</div><div class="value">${fmt(s.burn)}<small>kcal</small></div></div>
           <div class="stat"><div class="label">収支</div><div class="value ${s.balance > 0 ? 'pos' : 'neg'}">${s.balance > 0 ? '+' : '−'}${fmt(Math.abs(s.balance))}<small>kcal</small></div></div>
         </div>
       </div>
       <div class="pfc">
-        ${pfcRow('たんぱく質', s.p, s.t.protein, 'var(--p)')}
+        ${pfcRow(`たんぱく質${infoBtn('pfc')}`, s.p, s.t.protein, 'var(--p)')}
         ${pfcRow('脂質', s.f, s.t.fat, 'var(--f)')}
         ${pfcRow('炭水化物', s.c, s.t.carb, 'var(--c)')}
       </div>
@@ -785,7 +785,7 @@ function renderGraph() {
 
   $('#view-graph').innerHTML = `
     <div class="card">
-      <h2>体重 <span class="meta">${wpts.length ? `${r1(lastW)}kg${wpts.length > 1 ? `（期間内 ${lastW - firstW >= 0 ? '+' : ''}${r1(lastW - firstW)}kg）` : ''}` : ''}</span></h2>
+      <h2><span>体重 ${infoBtn('weight')}</span> <span class="meta">${wpts.length ? `${r1(lastW)}kg${wpts.length > 1 ? `（期間内 ${lastW - firstW >= 0 ? '+' : ''}${r1(lastW - firstW)}kg）` : ''}` : ''}</span></h2>
       ${wpts.length ? weightChart(dates, wpts, avg) : '<div class="empty">体重の記録がまだありません。「今日」の画面で入力できます。</div>'}
     </div>
     <div class="card">
@@ -879,7 +879,7 @@ function profileForm(p) {
         <div><label>${state.profile ? '基準の体重 (kg)' : '今の体重 (kg)'}</label><input type="number" inputmode="decimal" step="0.1" id="p-weight" value="${p.weightKg}"></div>
       </div>
       <div>
-        <label>活動レベル（運動・歩数は別に記録するので、それ以外の普段の生活で選んでください）</label>
+        <label>活動レベル（運動・歩数は別に記録するので、それ以外の普段の生活で選んでください）${infoBtn('activity')}</label>
         <div class="radio-cards">
           ${ACTIVITY_LEVELS.map((a) => `
             <label class="radio-card"><input type="radio" name="p-act" value="${a.value}" ${+p.activity === a.value ? 'checked' : ''}>
@@ -890,7 +890,7 @@ function profileForm(p) {
         <div><label>目標体重 (kg)</label><input type="number" inputmode="decimal" step="0.1" id="p-goal" value="${p.goalWeight ?? ''}" placeholder="任意"></div>
         <div><label>目標日</label><input type="date" id="p-goaldate" value="${p.goalDate || ''}"></div>
       </div>
-      <div><label>たんぱく質の目標（体重1kgあたりのg）</label><input type="number" inputmode="decimal" step="0.1" id="p-protein" value="${p.proteinPerKg ?? 1.6}"></div>
+      <div><label>たんぱく質の目標（体重1kgあたりのg）${state.profile ? infoBtn('pfc') : ''}</label><input type="number" inputmode="decimal" step="0.1" id="p-protein" value="${p.proteinPerKg ?? 1.6}"></div>
       <div class="hint">目安: 健康維持 1.0、減量中 1.2〜1.6、筋トレ中 1.6〜2.0</div>
     </div>`;
 }
@@ -948,12 +948,12 @@ function renderSettings() {
   const t = targets(todayStr());
   $('#view-settings').innerHTML = `
     <div class="card">
-      <h2>今日の目標</h2>
+      <h2>今日の目標 ${infoBtn('deficit')}</h2>
       <div class="statgrid">
         <div class="stat"><div class="label">基礎代謝</div><div class="value">${fmt(t.bmr)}<small>kcal</small></div></div>
         <div class="stat"><div class="label">維持カロリー</div><div class="value">${fmt(t.maintain)}<small>kcal</small></div></div>
         <div class="stat"><div class="label">目標摂取</div><div class="value">${fmt(t.intake)}<small>kcal</small></div></div>
-        <div class="stat"><div class="label">1日の${t.deficit >= 0 ? '不足' : '上乗せ'}</div><div class="value">${fmt(Math.abs(t.deficit))}<small>kcal</small></div></div>
+        <div class="stat"><div class="label">${infoBtn('deficit')} 1日の${t.deficit >= 0 ? '不足' : '上乗せ'}</div><div class="value">${fmt(Math.abs(t.deficit))}<small>kcal</small></div></div>
       </div>
       ${t.daysLeft ? `<div class="hint" style="margin-top:8px">目標日まであと${t.daysLeft}日／目標まで${r1(Math.abs(t.weight - state.profile.goalWeight))}kg</div>` : ''}
     </div>
