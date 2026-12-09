@@ -5,6 +5,12 @@
    ========================================================= */
 const STORE_KEY = 'calorie-tracker-v1';
 const KCAL_PER_KG = 7200;
+// 目標体重へのペース（1日の差 kcal）。減量は help の表（−250/−500/−750）と同じ
+const PACES = {
+  slow: { label: 'ゆっくり', loss: 250, gain: 150 },
+  normal: { label: 'ふつう', loss: 500, gain: 300 },
+  fast: { label: '早め', loss: 750, gain: 500 },
+};
 
 function emptyState() {
   return { version: 1, profile: null, days: {}, myFoods: [], recent: [], active: null, routines: [], routineId: null, customEx: [], restSec: 90 };
@@ -132,19 +138,16 @@ function targets(date) {
   let daysLeft = null;
   const warnings = [];
 
+  // 目標体重まで 0.5kg 以上あれば、選んだペースで1日の差を決める
   if (p.goalWeight) {
     const diff = w - p.goalWeight;
-    if (p.goalDate && diffDays(date, p.goalDate) > 0) {
-      daysLeft = diffDays(date, p.goalDate);
-      deficit = (diff * KCAL_PER_KG) / daysLeft;
-    } else if (Math.abs(diff) >= 0.5) {
-      deficit = diff > 0 ? 500 : -300;
+    if (Math.abs(diff) >= 0.5) {
+      const pace = PACES[p.pace] || PACES.normal;
+      deficit = diff > 0 ? pace.loss : -pace.gain;
+      daysLeft = Math.ceil((Math.abs(diff) * KCAL_PER_KG) / Math.abs(deficit));
     }
   }
 
-  if (Math.abs(deficit) > 1000) {
-    warnings.push(`目標日までのペースが速すぎます（1日${fmt(Math.abs(deficit))}kcal${deficit > 0 ? '不足' : '過剰'}）。目標日を延ばすのがおすすめです。`);
-  }
   let intake = maintain - deficit;
   if (intake < b) {
     if (deficit > 0) warnings.push('目標摂取が基礎代謝を下回るため、基礎代謝の量に合わせています。');
@@ -905,7 +908,7 @@ function balanceChart(dates, bals) {
    設定
    ========================================================= */
 function profileForm(p) {
-  p = p || { sex: 'male', birthYear: new Date().getFullYear() - 35, heightCm: '', weightKg: '', activity: 1.375, goalWeight: '', goalDate: '', proteinPerKg: 1.6 };
+  p = p || { sex: 'male', birthYear: new Date().getFullYear() - 35, heightCm: '', weightKg: '', activity: 1.375, goalWeight: '', pace: 'normal', proteinPerKg: 1.6 };
   const ageNow = new Date().getFullYear() - p.birthYear;
   return `
     <div class="form" id="pform">
@@ -928,8 +931,9 @@ function profileForm(p) {
       </div>
       <div class="row2">
         <div><label>目標体重 (kg)</label><input type="number" inputmode="decimal" step="0.1" id="p-goal" value="${p.goalWeight ?? ''}" placeholder="任意"></div>
-        <div><label>目標日</label><input type="date" id="p-goaldate" value="${p.goalDate || ''}"></div>
+        <div><label>ペース ${state.profile ? infoBtn('deficit') : ''}</label><select id="p-pace">${Object.entries(PACES).map(([k, v]) => `<option value="${k}" ${(p.pace || 'normal') === k ? 'selected' : ''}>${v.label}${k === 'normal' ? '（おすすめ）' : ''}</option>`).join('')}</select></div>
       </div>
+      <div class="hint">1日の差：減らすときは ゆっくり −250／ふつう −500／早め −750kcal、増やすときは +150／+300／+500kcal。到着の目安日は設定画面の上に出ます。</div>
       <div><label>たんぱく質の目標（体重1kgあたりのg）${state.profile ? infoBtn('pfc') : ''}</label><input type="number" inputmode="decimal" step="0.1" id="p-protein" value="${p.proteinPerKg ?? 1.6}"></div>
       <div class="hint">目安: 健康維持 1.0、減量中 1.2〜1.6、筋トレ中 1.6〜2.0</div>
     </div>`;
@@ -951,7 +955,7 @@ function readProfileForm() {
     weightKg: w,
     activity: +document.querySelector('input[name=p-act]:checked').value,
     goalWeight: goal && goal > 20 ? goal : null,
-    goalDate: $('#p-goaldate').value || null,
+    pace: $('#p-pace').value,
     proteinPerKg: num($('#p-protein').value) || 1.6,
   };
 }
@@ -995,7 +999,7 @@ function renderSettings() {
         <div class="stat"><div class="label">目標摂取</div><div class="value">${fmt(t.intake)}<small>kcal</small></div></div>
         <div class="stat"><div class="label">${infoBtn('deficit')} 1日の${t.deficit >= 0 ? '不足' : '上乗せ'}</div><div class="value">${fmt(Math.abs(t.deficit))}<small>kcal</small></div></div>
       </div>
-      ${t.daysLeft ? `<div class="hint" style="margin-top:8px">目標日まであと${t.daysLeft}日／目標まで${r1(Math.abs(t.weight - state.profile.goalWeight))}kg</div>` : ''}
+      ${t.daysLeft ? `<div class="hint" style="margin-top:8px">目標まであと${r1(Math.abs(t.weight - state.profile.goalWeight))}kg・このペースなら <b>${(() => { const g = parseYmd(addDays(todayStr(), t.daysLeft)); return `${g.getFullYear()}年${g.getMonth() + 1}月`; })()}ごろ</b>（約${Math.round(t.daysLeft / 7)}週間）</div>` : ''}
     </div>
 
     <div class="card">

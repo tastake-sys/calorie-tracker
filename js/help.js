@@ -12,11 +12,11 @@ const HELP = {
     const lo = r0((w * 0.005 * KCAL_PER_KG) / 7), hi = r0((w * 0.01 * KCAL_PER_KG) / 7);
     const cur = r0(t.deficit);
     let verdict = '';
-    if (cur <= 0) verdict = '今は減量の設定になっていません（目標体重と目標日を入れると計算します）。';
+    if (cur <= 0) verdict = '今は減量の設定になっていません（目標体重を入れると、選んだペースで計算します）。';
     else if (cur < 250) verdict = `今の設定は −${fmt(cur)}kcal/日。ゆるやかなペースです。筋トレで筋肉を増やしながら進めたい人に向いています。`;
     else if (cur <= Math.max(500, hi)) verdict = `今の設定は −${fmt(cur)}kcal/日。おすすめの範囲です。`;
-    else if (cur <= 1000) verdict = `今の設定は −${fmt(cur)}kcal/日。やや速いペースです。続けるのがつらければ目標日を延ばしてください。`;
-    else verdict = `今の設定は −${fmt(cur)}kcal/日。速すぎます。筋肉が落ちてリバウンドしやすいので、目標日を延ばしてください。`;
+    else if (cur <= 1000) verdict = `今の設定は −${fmt(cur)}kcal/日。やや速いペースです。続けるのがつらければペースを「ふつう」にしてください。`;
+    else verdict = `今の設定は −${fmt(cur)}kcal/日。速すぎます。筋肉が落ちてリバウンドしやすいので、ペースを落としてください。`;
     return {
       title: '1日どれくらい減らせばいい？',
       html: `
@@ -29,9 +29,9 @@ const HELP = {
         </ul>
         <table class="help-table">
           <tr><th>1日の差</th><th>1か月</th><th>向いている人</th></tr>
-          <tr><td>−250</td><td>約1kg</td><td>無理なく長く続けたい</td></tr>
-          <tr class="hl"><td>−500</td><td>約2kg</td><td>標準。迷ったらここ</td></tr>
-          <tr><td>−750</td><td>約3kg</td><td>体重が多めの人。短期間だけ</td></tr>
+          <tr><td>−250<br><small>ゆっくり</small></td><td>約1kg</td><td>無理なく長く続けたい</td></tr>
+          <tr class="hl"><td>−500<br><small>ふつう</small></td><td>約2kg</td><td>標準。迷ったらここ</td></tr>
+          <tr><td>−750<br><small>早め</small></td><td>約3kg</td><td>体重が多めの人。短期間だけ</td></tr>
           <tr><td>−1,000〜</td><td>4kg〜</td><td>おすすめしない</td></tr>
         </table>
         <h4>守ること</h4>
@@ -43,7 +43,7 @@ const HELP = {
         </ul>
         <button class="linkbtn" data-info="adapt">減らしすぎると代謝が落ちる、とは？ ›</button>
         <h4>このアプリでの設定</h4>
-        <p>設定の「目標体重」と「目標日」から自動で計算します。−300〜−500kcalになるように目標日を調整してください。</p>
+        <p>設定の「目標体重」と「ペース」で決まります（ゆっくり −250／ふつう −500／早め −750kcal）。目標体重に着く目安の時期は、設定画面の上に出ます。</p>
         <p class="note">持病がある人、薬を飲んでいる人、妊娠中の人は、医師に相談してから進めてください。</p>`,
     };
   },

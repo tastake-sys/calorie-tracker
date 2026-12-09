@@ -131,154 +131,225 @@ function openRoutineList() {
   });
 }
 
-/* ---------- 新しく作る ---------- */
+/* ---------- 新しく作る ----------
+   分割と回し方を選ぶ → 中身を見て「この内容で作る」→ 編集画面で直して保存（保存するまでは作られない） */
+const DEFAULT_DOWS = { 1: [[1, 3, 5]], 2: [[1], [4]], 3: [[1], [3], [5]], 4: [[1], [2], [4], [5]], 5: [[1], [2], [3], [4], [5]], 6: [[1], [2], [3], [4], [5], [6]] };
 function openNewRoutine() {
   const f = { split: 'ppl', mode: 'order' };
   openSheet(`
     <div class="sheet-title"><h3>ルーティンを作る</h3><button class="iconbtn" id="close">✕</button></div>
+    <div class="steps"><span class="on">1 分割を選ぶ</span><span>2 種目を直す</span><span>3 保存</span></div>
     <div class="form">
       <div><label>分割の仕方</label><div id="nr-split"></div></div>
       <div><label>回し方</label><div class="seg" id="nr-mode">${Object.entries(MODE_LABEL).map(([k, l]) => `<button data-m="${k}">${l}</button>`).join('')}</div>
         <div class="hint" id="nr-modehint"></div></div>
+      <div><label>中身</label><div id="nr-preview" class="rt-preview"></div></div>
     </div>
-    <button class="btn primary block" id="nr-ok" style="margin-top:14px">作る</button>`);
+    <button class="btn primary block" id="nr-ok" style="margin-top:14px">この内容で作る（このあと直せます）</button>`);
   const draw = () => {
     $('#nr-split').innerHTML = Object.entries(SPLITS).map(([k, s]) => `<div class="result opt ${f.split === k ? 'on' : ''}" data-split="${k}">
       <div><div class="name">${s.label}</div><div class="sub">${s.desc}</div></div><div class="kcal">${f.split === k ? '✓' : ''}</div></div>`).join('');
     $('#nr-split').querySelectorAll('[data-split]').forEach((el) => { el.onclick = () => { f.split = el.dataset.split; draw(); }; });
     $('#nr-mode').querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.dataset.m === f.mode));
+    const days = SPLITS[f.split].days;
+    const dows = DEFAULT_DOWS[days.length];
     $('#nr-modehint').textContent = f.mode === 'order'
       ? '前回やった日の次の日を「次」として出します。休んでもずれません。'
-      : '日ごとに曜日を決めて、今日の曜日の日を出します。曜日は次の画面で決めます。';
+      : '日ごとに曜日を決めて、今日の曜日の日を出します。曜日は次の画面で変えられます。';
+    $('#nr-preview').innerHTML = days.map(([name, exs], i) => `<div><b>${esc(name)}</b>${f.mode === 'week' && dows ? `<span class="hint" style="margin-left:6px">${dows[i].map((k) => DOW[k]).join('・')}</span>` : ''}
+      <div class="hint" style="margin:0">${exs.length ? exs.map(esc).join('・') : '種目はこのあと選びます'}</div></div>`).join('');
   };
   $('#nr-mode').querySelectorAll('button').forEach((b) => { b.onclick = () => { f.mode = b.dataset.m; draw(); }; });
   $('#close').onclick = closeSheet;
   $('#nr-ok').onclick = () => {
     const r = makeRoutine(f.split, f.mode);
-    state.routines = [...(state.routines || []), r];
-    state.routineId = r.id;
-    save();
-    openRoutineEditor(r.id, true);
+    const dows = DEFAULT_DOWS[r.days.length];
+    if (f.mode === 'week' && dows) r.days.forEach((d, i) => { d.dows = [...dows[i]]; });
+    openRoutineEditor(r, true);
   };
   draw();
 }
 
-/* ---------- 編集 ---------- */
+/* ---------- 編集 ----------
+   日はタブで1日ずつ見せる。種目は1行にたたみ、押すとセット数・目標回数・上げ幅が開く */
 let rtDraft = null;
-function openRoutineEditor(id, isNew = false) {
-  const r = state.routines.find((x) => x.id === id);
-  rtDraft = { orig: JSON.stringify(r), r: JSON.parse(JSON.stringify(r)), isNew };
+function openRoutineEditor(idOrRoutine, isNew = false) {
+  const r = typeof idOrRoutine === 'string' ? state.routines.find((x) => x.id === idOrRoutine) : idOrRoutine;
+  rtDraft = { orig: isNew ? '' : JSON.stringify(r), r: JSON.parse(JSON.stringify(r)), isNew, day: 0, open: -1 };
   drawRoutineEditor();
 }
+function exSummary(e) {
+  const k = exInfo(e.ex).kind;
+  const u = k === 'sec' ? '秒' : '回';
+  const reps = e.rmin && e.rmax && e.rmin !== e.rmax ? `${e.rmin}〜${e.rmax}` : (e.rmax || e.rmin || '—');
+  return `${e.sets}セット × ${reps}${u}${k !== 'sec' && e.step > 0 ? `・+${e.step}kg` : ''}`;
+}
 function drawRoutineEditor(keepScroll = false) {
-  const scroller = $('#sheet');
-  const top = keepScroll ? scroller.scrollTop : 0;
-  const bodyTop = keepScroll ? $('#sheet-body').scrollTop : 0;
+  const bodyTop = keepScroll ? $('#sheet-body')?.scrollTop || 0 : 0;
   const r = rtDraft.r;
   const week = r.mode === 'week';
+  rtDraft.day = Math.min(rtDraft.day, Math.max(0, r.days.length - 1));
+  const di = rtDraft.day;
+  const d = r.days[di];
   openSheet(`
     <div class="sheet-title"><h3>${rtDraft.isNew ? 'ルーティンを作る' : 'ルーティンを編集'}</h3><button class="iconbtn" id="close">✕</button></div>
+    ${rtDraft.isNew ? '<div class="steps"><span>1 分割を選ぶ</span><span class="on">2 種目を直す</span><span>3 保存</span></div>' : ''}
     <div class="form">
-      <div><label>名前</label><input type="text" id="re-name" value="${esc(r.name)}"></div>
-      <div><label>回し方</label><div class="seg" id="re-mode">${Object.entries(MODE_LABEL).map(([k, l]) => `<button data-m="${k}" class="${r.mode === k ? 'active' : ''}">${l}</button>`).join('')}</div></div>
+      <div class="row2">
+        <div><label>名前</label><input type="text" id="re-name" value="${esc(r.name)}"></div>
+        <div><label>回し方</label><div class="seg" id="re-mode">${Object.entries(MODE_LABEL).map(([k, l]) => `<button data-m="${k}" class="${r.mode === k ? 'active' : ''}">${l}</button>`).join('')}</div></div>
+      </div>
     </div>
-    ${r.days.map((d, di) => `
-      <div class="rt-day">
-        <div class="rt-dayhead">
-          <input class="title-input" data-dname="${di}" value="${esc(d.name)}" placeholder="日の名前">
-          ${di > 0 ? `<button class="iconbtn" data-dup="${di}" aria-label="上へ">↑</button>` : ''}
-          <button class="iconbtn" data-ddel="${di}" aria-label="この日を削除">✕</button>
-        </div>
-        ${week ? `<div class="dow">${DOW.map((w, k) => `<button class="chip ${(d.dows || []).includes(k) ? 'active' : ''}" data-dow="${di}:${k}">${w}</button>`).join('')}</div>` : ''}
-        ${d.exs.map((e, ei) => {
-          const k = exInfo(e.ex).kind;
-          return `<div class="rt-ex">
-            <div class="rt-exname"><span>${esc(e.ex)}</span><span>
-              ${ei > 0 ? `<button class="iconbtn" data-exup="${di}:${ei}" aria-label="上へ">↑</button>` : ''}
-              <button class="iconbtn" data-exdel="${di}:${ei}" aria-label="種目を外す">✕</button></span></div>
-            <div class="rt-exctl">
-              <span class="lbl">セット</span>
-              <button class="mini" data-sets="${di}:${ei}:-1">−</button><b class="setn">${e.sets}</b><button class="mini" data-sets="${di}:${ei}:1">＋</button>
-              <span class="lbl">目標${k === 'sec' ? '秒' : '回'}</span>
-              <input type="number" inputmode="numeric" data-rmin="${di}:${ei}" value="${e.rmin ?? ''}">〜<input type="number" inputmode="numeric" data-rmax="${di}:${ei}" value="${e.rmax ?? ''}">
-              ${k === 'sec' ? '' : `<span class="lbl">上げ幅</span><input type="number" inputmode="decimal" step="0.5" data-step="${di}:${ei}" value="${e.step ?? ''}"><span class="lbl" style="margin-left:0">kg</span>`}
-            </div>
-          </div>`;
-        }).join('')}
-        <button class="linkbtn" data-addex="${di}">＋ 種目を追加</button>
-      </div>`).join('')}
-    <button class="btn ghost block" id="re-addday" style="margin-top:14px">＋ 日を追加</button>
-    <div class="hint">セット数は始めたあとでも、その日だけ増やしたり減らしたりできます。重さの上げ幅は、前回すべてのセットで目標の上限までできたときの提案に使います。</div>
+    <div class="chips daytabs" id="re-days">
+      ${r.days.map((x, i) => `<button class="chip ${i === di ? 'active' : ''}" data-day="${i}">${esc(x.name || '名前なし')}<small>${x.exs.length}</small></button>`).join('')}
+      <button class="chip add" id="re-addday">＋ 日</button>
+    </div>
+    ${d ? `
+    <div class="rt-day">
+      <div class="rt-dayhead">
+        <input class="title-input" id="re-dname" value="${esc(d.name)}" placeholder="日の名前">
+        ${r.days.length > 1 ? `<button class="iconbtn" id="re-dleft" ${di === 0 ? 'disabled' : ''} aria-label="前へ">←</button><button class="iconbtn" id="re-dright" ${di === r.days.length - 1 ? 'disabled' : ''} aria-label="後ろへ">→</button>` : ''}
+        <button class="iconbtn" id="re-ddel" aria-label="この日を削除">🗑</button>
+      </div>
+      ${week ? `<div class="dow">${DOW.map((w, k) => `<button class="chip ${(d.dows || []).includes(k) ? 'active' : ''}" data-dow="${k}">${w}</button>`).join('')}</div>` : ''}
+      <div class="rt-exlist">
+      ${d.exs.map((e, ei) => {
+        const k = exInfo(e.ex).kind;
+        const open = rtDraft.open === ei;
+        return `<div class="rt-ex ${open ? 'open' : ''}">
+          <div class="rt-exname">
+            ${d.exs.length > 1 ? '<span class="drag" aria-label="ドラッグで並べ替え">≡</span>' : ''}
+            <button class="rt-extoggle" data-open="${ei}"><span>${esc(e.ex)}</span><small>${exSummary(e)}</small></button>
+            <button class="iconbtn" data-exswap="${ei}" aria-label="別の種目に入れ替え">⇄</button>
+            <button class="iconbtn" data-exdel="${ei}" aria-label="種目を外す">✕</button>
+          </div>
+          ${open ? `<div class="rt-exctl">
+            <span class="lbl">セット</span>
+            <button class="mini" data-sets="${ei}:-1">−</button><b class="setn">${e.sets}</b><button class="mini" data-sets="${ei}:1">＋</button>
+            <span class="lbl">目標${k === 'sec' ? '秒' : '回'}</span>
+            <input type="number" inputmode="numeric" data-rmin="${ei}" value="${e.rmin ?? ''}">〜<input type="number" inputmode="numeric" data-rmax="${ei}" value="${e.rmax ?? ''}">
+            ${k === 'sec' ? '' : `<span class="lbl">上げ幅</span><input type="number" inputmode="decimal" step="0.5" data-step="${ei}" value="${e.step ?? ''}"><span class="lbl" style="margin-left:0">kg</span>`}
+          </div>` : ''}
+        </div>`;
+      }).join('') || '<div class="empty" style="padding:12px 4px">種目がありません</div>'}
+      </div>
+      <button class="btn ghost block" id="re-addex" style="margin-top:8px">＋ 種目を追加</button>
+    </div>` : '<div class="empty">「＋ 日」で日を作ってください</div>'}
+    <div class="hint">種目名を押すと、セット数・目標回数・重さの上げ幅を変えられます。≡ をつかむと並べ替え、⇄ で別の種目に入れ替えられます。</div>
     <div class="btnrow">
-      <button class="btn danger" id="re-del">削除</button>
-      <button class="btn primary" id="re-save">保存</button>
+      ${rtDraft.isNew ? '<button class="btn ghost" id="re-cancel">やめる</button>' : '<button class="btn danger" id="re-del">削除</button>'}
+      <button class="btn primary" id="re-save">${rtDraft.isNew ? '保存して完成' : '保存'}</button>
     </div>`);
-  if (keepScroll) { scroller.scrollTop = top; $('#sheet-body').scrollTop = bodyTop; }
+  if (keepScroll) $('#sheet-body').scrollTop = bodyTop;
 
-  const p = (s) => s.split(':').map(Number);
   const redraw = () => drawRoutineEditor(true);
   const body = $('#sheet-body');
   $('#re-name').oninput = (e) => { r.name = e.target.value; };
-  $('#re-mode').querySelectorAll('button').forEach((b) => { b.onclick = () => { r.mode = b.dataset.m; redraw(); }; });
-  body.querySelectorAll('[data-dname]').forEach((inp) => { inp.oninput = () => { r.days[+inp.dataset.dname].name = inp.value; }; });
-  body.querySelectorAll('[data-dup]').forEach((b) => { b.onclick = () => { const i = +b.dataset.dup; [r.days[i - 1], r.days[i]] = [r.days[i], r.days[i - 1]]; redraw(); }; });
-  body.querySelectorAll('[data-ddel]').forEach((b) => {
+  $('#re-mode').querySelectorAll('button').forEach((b) => {
     b.onclick = () => {
-      const d = r.days[+b.dataset.ddel];
-      if (d.exs.length && !confirm(`「${d.name || 'この日'}」を削除しますか？`)) return;
-      r.days.splice(+b.dataset.ddel, 1); redraw();
-    };
-  });
-  body.querySelectorAll('[data-dow]').forEach((b) => {
-    b.onclick = () => {
-      const [di, k] = p(b.dataset.dow);
-      const d = r.days[di];
-      d.dows = (d.dows || []).includes(k) ? d.dows.filter((x) => x !== k) : [...(d.dows || []), k].sort();
-      // 同じ曜日は1つの日にだけ割り当てる
-      if (d.dows.includes(k)) r.days.forEach((o, oi) => { if (oi !== di) o.dows = (o.dows || []).filter((x) => x !== k); });
+      r.mode = b.dataset.m;
+      // 曜日にしたとき、どの日にも曜日がなければ目安を入れておく
+      const dows = DEFAULT_DOWS[r.days.length];
+      if (r.mode === 'week' && dows && r.days.every((x) => !(x.dows || []).length)) r.days.forEach((x, i) => { x.dows = [...dows[i]]; });
       redraw();
     };
   });
-  body.querySelectorAll('[data-exup]').forEach((b) => { b.onclick = () => { const [di, ei] = p(b.dataset.exup); const x = r.days[di].exs; [x[ei - 1], x[ei]] = [x[ei], x[ei - 1]]; redraw(); }; });
-  body.querySelectorAll('[data-exdel]').forEach((b) => { b.onclick = () => { const [di, ei] = p(b.dataset.exdel); r.days[di].exs.splice(ei, 1); redraw(); }; });
-  body.querySelectorAll('[data-sets]').forEach((b) => {
-    b.onclick = () => { const [di, ei, dlt] = p(b.dataset.sets); const e = r.days[di].exs[ei]; e.sets = Math.min(10, Math.max(1, e.sets + dlt)); redraw(); };
-  });
-  for (const key of ['rmin', 'rmax', 'step']) {
-    body.querySelectorAll(`[data-${key}]`).forEach((inp) => { inp.oninput = () => { const [di, ei] = p(inp.dataset[key]); r.days[di].exs[ei][key] = num(inp.value); }; });
-  }
-  body.querySelectorAll('[data-addex]').forEach((b) => {
-    b.onclick = () => {
-      const d = r.days[+b.dataset.addex];
+  body.querySelectorAll('[data-day]').forEach((b) => { b.onclick = () => { rtDraft.day = +b.dataset.day; rtDraft.open = -1; redraw(); }; });
+  $('#re-addday').onclick = () => {
+    r.days.push({ id: uid(), name: `${r.days.length + 1}日目`, dows: [], exs: [] });
+    rtDraft.day = r.days.length - 1; rtDraft.open = -1; redraw();
+  };
+  if (d) {
+    $('#re-dname').oninput = (e) => { d.name = e.target.value; const tab = body.querySelector(`[data-day="${di}"]`); if (tab) tab.firstChild.textContent = e.target.value || '名前なし'; };
+    const moveDay = (to) => { [r.days[di], r.days[to]] = [r.days[to], r.days[di]]; rtDraft.day = to; redraw(); };
+    if ($('#re-dleft')) { $('#re-dleft').onclick = () => di > 0 && moveDay(di - 1); $('#re-dright').onclick = () => di < r.days.length - 1 && moveDay(di + 1); }
+    $('#re-ddel').onclick = () => {
+      if (d.exs.length && !confirm(`「${d.name || 'この日'}」を削除しますか？`)) return;
+      r.days.splice(di, 1); rtDraft.open = -1; redraw();
+    };
+    body.querySelectorAll('[data-dow]').forEach((b) => {
+      b.onclick = () => {
+        const k = +b.dataset.dow;
+        d.dows = (d.dows || []).includes(k) ? d.dows.filter((x) => x !== k) : [...(d.dows || []), k].sort();
+        // 同じ曜日は1つの日にだけ割り当てる
+        if (d.dows.includes(k)) r.days.forEach((o, oi) => { if (oi !== di) o.dows = (o.dows || []).filter((x) => x !== k); });
+        redraw();
+      };
+    });
+    body.querySelectorAll('[data-open]').forEach((b) => { b.onclick = () => { const i = +b.dataset.open; rtDraft.open = rtDraft.open === i ? -1 : i; redraw(); }; });
+    body.querySelectorAll('[data-exdel]').forEach((b) => { b.onclick = () => { d.exs.splice(+b.dataset.exdel, 1); rtDraft.open = -1; redraw(); }; });
+    body.querySelectorAll('[data-exswap]').forEach((b) => {
+      b.onclick = () => {
+        const e = d.exs[+b.dataset.exswap];
+        openStrengthPicker({
+          title: `${e.ex} を入れ替え`,
+          part: exInfo(e.ex).part,
+          inUse: new Set(d.exs.map((x) => x.ex)),
+          onPick: (name) => {
+            const fresh = newRoutineEx(name);
+            // 記録のしかたが同じなら、セット数と目標はそのまま
+            const keep = exInfo(name).kind === exInfo(e.ex).kind;
+            Object.assign(e, keep ? { ex: name } : { ...fresh, sets: e.sets });
+            drawRoutineEditor(true);
+          },
+          back: () => drawRoutineEditor(true),
+        });
+      };
+    });
+    body.querySelectorAll('[data-sets]').forEach((b) => {
+      b.onclick = () => { const [ei, dlt] = b.dataset.sets.split(':').map(Number); const e = d.exs[ei]; e.sets = Math.min(10, Math.max(1, e.sets + dlt)); redraw(); };
+    });
+    for (const key of ['rmin', 'rmax', 'step']) {
+      body.querySelectorAll(`[data-${key}]`).forEach((inp) => {
+        inp.oninput = () => {
+          const e = d.exs[+inp.dataset[key]];
+          e[key] = num(inp.value);
+          inp.closest('.rt-ex').querySelector('.rt-extoggle small').textContent = exSummary(e);
+        };
+      });
+    }
+    makeSortable(body, '.rt-ex', (from, to) => {
+      d.exs.splice(to, 0, d.exs.splice(from, 1)[0]);
+      rtDraft.open = -1; redraw();
+    });
+    $('#re-addex').onclick = () => {
       openStrengthPicker({
         inUse: new Set(d.exs.map((e) => e.ex)),
-        onPick: (name) => { d.exs.push(newRoutineEx(name)); drawRoutineEditor(); },
-        back: () => drawRoutineEditor(),
+        part: d.exs.length ? exInfo(d.exs[d.exs.length - 1].ex).part : null,
+        onPick: (name) => { d.exs.push(newRoutineEx(name)); drawRoutineEditor(true); },
+        back: () => drawRoutineEditor(true),
       });
     };
-  });
-  $('#re-addday').onclick = () => { r.days.push({ id: uid(), name: `${r.days.length + 1}日目`, dows: [], exs: [] }); redraw(); };
-  $('#close').onclick = () => {
-    if (JSON.stringify(r) !== rtDraft.orig && !confirm('変更を保存せずに閉じますか？')) return;
+  }
+  const discard = () => {
+    const changed = rtDraft.isNew || JSON.stringify(r) !== rtDraft.orig;
+    if (changed && !confirm(rtDraft.isNew ? '作るのをやめますか？（保存されません）' : '変更を保存せずに閉じますか？')) return;
     rtDraft = null; closeSheet(); render();
   };
-  $('#re-del').onclick = () => {
-    if (!confirm(`ルーティン「${r.name}」を削除しますか？（これまでの記録は残ります）`)) return;
-    state.routines = state.routines.filter((x) => x.id !== r.id);
-    if (state.routineId === r.id) state.routineId = state.routines[0]?.id || null;
-    rtDraft = null; save(); closeSheet(); render();
-  };
+  $('#close').onclick = discard;
+  if ($('#re-cancel')) $('#re-cancel').onclick = discard;
+  if ($('#re-del')) {
+    $('#re-del').onclick = () => {
+      if (!confirm(`ルーティン「${r.name}」を削除しますか？（これまでの記録は残ります）`)) return;
+      state.routines = state.routines.filter((x) => x.id !== r.id);
+      if (state.routineId === r.id) state.routineId = state.routines[0]?.id || null;
+      rtDraft = null; save(); closeSheet(); render();
+    };
+  }
   $('#re-save').onclick = () => {
     if (!r.name.trim()) { toast('名前を入れてください'); return; }
     if (!r.days.length) { toast('日を1つ以上作ってください'); return; }
-    for (const d of r.days) {
-      if (!d.name.trim()) d.name = '名前なし';
-      for (const e of d.exs) {
+    for (const x of r.days) {
+      if (!x.name.trim()) x.name = '名前なし';
+      for (const e of x.exs) {
         if (e.rmin > 0 && e.rmax > 0 && e.rmin > e.rmax) [e.rmin, e.rmax] = [e.rmax, e.rmin];
         if (!(e.rmax > 0)) e.rmax = e.rmin > 0 ? e.rmin : null;
       }
     }
-    state.routines = state.routines.map((x) => (x.id === r.id ? r : x));
-    rtDraft = null; save(); closeSheet(); render(); toast('保存しました');
+    const exists = (state.routines || []).some((x) => x.id === r.id);
+    state.routines = exists ? state.routines.map((x) => (x.id === r.id ? r : x)) : [...(state.routines || []), r];
+    if (rtDraft.isNew) state.routineId = r.id;
+    const wasNew = rtDraft.isNew;
+    rtDraft = null; save(); closeSheet(); render(); toast(wasNew ? 'ルーティンができました' : '保存しました');
   };
 }

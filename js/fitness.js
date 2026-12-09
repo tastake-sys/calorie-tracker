@@ -61,7 +61,7 @@ function cardioKcal(e, date) {
 }
 
 function exInfo(name) {
-  return STRENGTH_EXERCISES.find((e) => e.name === name) || (state.customEx || []).find((e) => e.name === name) || { name, part: 'その他', kind: 'w' };
+  return STRENGTH_EXERCISES.find((e) => e.name === name) || (state.customEx || []).find((e) => e.name === name) || { name, part: 'その他', kind: 'w', eq: 'その他' };
 }
 
 // 推定最大挙上重量（Epley）。12回以下のセットだけ
@@ -108,10 +108,25 @@ function fmtClock(ms) {
 function newItem(ex, plan = null) {
   const prev = exHistory(ex, '9999')[0];
   const n = plan ? plan.sets : prev ? prev.sets.length : 3;
+  // 初めての種目は、性別に合わせた軽めの目安の重さを入れておく
+  const start = !prev ? startWeight(ex) : null;
   return {
-    ex, sets: Array.from({ length: Math.max(1, n) }, () => ({ w: null, r: null, done: false })),
+    ex, sets: Array.from({ length: Math.max(1, n) }, () => ({ w: start, r: null, done: false })),
     plan: plan ? { rmin: plan.rmin, rmax: plan.rmax, step: plan.step } : null,
+    ...(start ? { startHint: true } : {}),
   };
+}
+function startWeight(ex) {
+  const s = exInfo(ex).start;
+  return s ? s[state.profile?.sex === 'female' ? 'female' : 'male'] : null;
+}
+// 種目を別の種目に入れ替える（セット数と目標は残し、重さと回数は空にする）
+function swapItem(it, name) {
+  const fresh = newItem(name, it.plan ? { sets: it.sets.length, ...it.plan } : { sets: it.sets.length });
+  it.ex = name;
+  it.sets = fresh.sets;
+  delete it.sug;
+  if (fresh.startHint) it.startHint = true; else delete it.startHint;
 }
 
 function startWorkout(routine = null, rday = null) {
@@ -268,6 +283,7 @@ function renderFitness() {
       <ul class="items">${recHtml || '<div class="empty">まだ記録がありません</div>'}</ul>
     </div>
     ${routineCardHtml()}
+    ${progressCardHtml()}
     <div class="card">
       <h2>休憩タイマー</h2>
       <div class="seg" id="restsel">${REST_CHOICES.map((s) => `<button data-s="${s}" class="${s === restSec() ? 'active' : ''}">${s}秒</button>`).join('')}</div>
@@ -281,6 +297,7 @@ function renderFitness() {
   v.querySelectorAll('[data-wo]').forEach((li) => { li.onclick = () => openWorkoutEdit(li.dataset.wo); });
   v.querySelectorAll('[data-ex]').forEach((li) => { li.onclick = () => openExerciseEdit(li.dataset.ex); });
   bindRoutineCard();
+  bindProgressCard();
   $('#restsel').querySelectorAll('button').forEach((b) => {
     b.onclick = () => { state.restSec = +b.dataset.s; save(); render(); };
   });
@@ -316,9 +333,12 @@ function exCardHtml(it, i) {
   return `
     <div class="ex-card" data-i="${i}">
       <div class="ex-head">
+        ${state.active.items.length > 1 ? '<span class="drag" aria-label="ドラッグで並べ替え">≡</span>' : ''}
         <button class="ex-name" data-hist="${esc(it.ex)}">${esc(it.ex)} <span>›</span></button>
+        <button class="iconbtn" data-swap="${i}" aria-label="別の種目に入れ替え">⇄</button>
         <button class="iconbtn" data-rmex="${i}" aria-label="種目を削除">✕</button>
       </div>
+      ${it.startHint && !it.sets.some((s) => s.done) ? `<div class="hint" style="margin:0 0 6px">初めての種目なので、軽めの目安の重さを入れています${info.eq === 'ダンベル' ? '（ダンベルは片手の重さ）' : ''}。合わなければ直してください。</div>` : ''}
       ${pl && pl.rmax ? `<div class="target">目標 ${it.sets.length}セット × ${pl.rmin && pl.rmin !== pl.rmax ? `${pl.rmin}〜` : ''}${pl.rmax}${unit}</div>` : ''}
       ${sug ? `<div class="suggest">前回 ${sug.n}セットとも${sug.r}${unit}以上できました。<b>${sug.to}kg</b> に上げますか？
         <div class="acts"><button class="linkbtn" data-up="${i}">上げる</button><button class="linkbtn muted" data-keep="${i}">今回はそのまま</button></div></div>` : ''}
@@ -411,6 +431,25 @@ function bindActive() {
   });
   v.querySelectorAll('[data-keep]').forEach((b) => { b.onclick = () => { a.items[+b.dataset.keep].sug = 'keep'; save(); render(); }; });
   v.querySelectorAll('[data-hist]').forEach((b) => { b.onclick = () => openExHistory(b.dataset.hist); });
+  v.querySelectorAll('[data-swap]').forEach((b) => {
+    b.onclick = () => {
+      const it = a.items[+b.dataset.swap];
+      openStrengthPicker({
+        title: `${it.ex} を入れ替え`,
+        part: exInfo(it.ex).part,
+        inUse: new Set(a.items.map((x) => x.ex)),
+        onPick: (name) => {
+          if (it.sets.some((s) => s.done) && !confirm(`${it.ex}で入れたセットは消えます。入れ替えますか？`)) return;
+          swapItem(it, name);
+          save(); closeSheet(); render();
+        },
+      });
+    };
+  });
+  makeSortable(v, '.ex-card', (from, to) => {
+    a.items.splice(to, 0, a.items.splice(from, 1)[0]);
+    save(); render();
+  });
   $('#add-exercise').onclick = () => openStrengthPicker();
   $('#a-cancel').onclick = () => {
     if (!confirm('この筋トレを記録せずに破棄しますか？')) return;
@@ -418,6 +457,56 @@ function bindActive() {
     save(); render();
   };
   $('#a-finish').onclick = openFinishSheet;
+}
+
+/* ---------- ドラッグで並べ替え ----------
+   itemSel の要素の中の .drag をつかんで上下に動かす。並べ替え中は .sorting で中身をたたむ */
+function makeSortable(box, itemSel, onMove) {
+  box.querySelectorAll(`${itemSel} .drag`).forEach((h) => {
+    h.addEventListener('pointerdown', (ev) => {
+      ev.preventDefault();
+      const el = h.closest(itemSel);
+      const parent = el.parentNode;
+      const sibs = () => [...parent.children].filter((c) => c.matches(itemSel));
+      const from = sibs().indexOf(el);
+      let lastY = ev.clientY;
+      parent.classList.add('sorting');
+      el.classList.add('dragging');
+      const scroller = el.closest('#sheet-body') || document.scrollingElement;
+      // たたんだあと、つかんだ所が指の下に来るようにする
+      const r0 = el.getBoundingClientRect();
+      scroller.scrollTop += r0.top + r0.height / 2 - lastY;
+      const place = () => {
+        const list = sibs();
+        const others = list.filter((o) => o !== el);
+        // 指より上にある（中心が指より上の）ものの数 = 新しい位置
+        const to = others.filter((o) => { const r = o.getBoundingClientRect(); return r.top + r.height / 2 < lastY; }).length;
+        if (to === list.indexOf(el)) return;
+        parent.insertBefore(el, others[to] || others[others.length - 1].nextSibling);
+      };
+      const move = (e) => { lastY = e.clientY; place(); };
+      const timer = setInterval(() => {
+        const box2 = scroller === document.scrollingElement ? { top: 0, bottom: innerHeight } : scroller.getBoundingClientRect();
+        if (lastY < box2.top + 60) scroller.scrollTop -= 10;
+        else if (lastY > box2.bottom - 60) scroller.scrollTop += 10;
+        else return;
+        place();
+      }, 16);
+      const up = () => {
+        clearInterval(timer);
+        removeEventListener('pointermove', move);
+        removeEventListener('pointerup', up);
+        removeEventListener('pointercancel', up);
+        parent.classList.remove('sorting');
+        el.classList.remove('dragging');
+        const to = sibs().indexOf(el);
+        if (to !== from) onMove(from, to);
+      };
+      addEventListener('pointermove', move);
+      addEventListener('pointerup', up);
+      addEventListener('pointercancel', up);
+    });
+  });
 }
 
 /* ---------- 種目を選ぶ ---------- */
@@ -432,31 +521,49 @@ function openStrengthPicker(ctx = null) {
     },
     back: null,
   };
-  const pick = { q: '', part: 'よく使う' };
   const counts = {};
   for (const d of Object.values(state.days)) for (const w of d.workouts || []) if (w.type === 'strength') for (const it of w.items) counts[it.ex] = (counts[it.ex] || 0) + 1;
-  const all = () => [...(state.customEx || []), ...STRENGTH_EXERCISES];
+  const all = () => [...(state.customEx || []), ...STRENGTH_EXERCISES].map((e) => ({ eq: 'その他', ...e }));
   const parts = ['よく使う', ...STRENGTH_PARTS, '自分で追加'];
+  // 部位 → 器具 → 種目。入れ替えのときは元の種目の部位から
+  const pick = { q: '', part: ctx.part && STRENGTH_PARTS.includes(ctx.part) ? ctx.part : Object.keys(counts).length ? 'よく使う' : '胸', eq: 'すべて' };
 
   openSheet(`
-    <div class="sheet-title">${ctx.back ? '<button class="linkbtn" id="pk-back">‹ 戻る</button>' : ''}<h3>種目を追加</h3><button class="linkbtn" id="custom">新しい種目</button></div>
+    <div class="sheet-title">${ctx.back ? '<button class="linkbtn" id="pk-back">‹ 戻る</button>' : ''}<h3>${esc(ctx.title || '種目を追加')}</h3>${ctx.back ? '' : '<button class="iconbtn" id="pk-close">✕</button>'}</div>
     <input class="search" id="q" type="search" placeholder="種目名で検索" autocomplete="off">
     <div class="chips" id="chips"></div>
-    <div class="results" id="results"></div>`);
+    <div class="chips eqchips" id="eqchips"></div>
+    <div class="results" id="results"></div>
+    <button class="linkbtn" id="custom" style="margin-top:10px">＋ リストにない種目を作る</button>`);
 
+  const row = (e) => `<div class="result" data-name="${esc(e.name)}"><div><div class="name">${esc(e.name)}${ctx.inUse.has(e.name) ? '<span class="tag">追加済み</span>' : ''}</div>
+    <div class="sub">${e.part}・${e.eq}${e.kind === 'sec' ? '・秒' : ''}</div></div><div class="kcal">＋</div></div>`;
   const draw = () => {
+    const sl = $('#chips').scrollLeft; // 押し直しても横スクロールの位置を保つ
     $('#chips').innerHTML = parts.map((p) => `<button class="chip ${pick.part === p && !pick.q ? 'active' : ''}" data-p="${p}">${p}</button>`).join('');
-    $('#chips').querySelectorAll('.chip').forEach((b) => { b.onclick = () => { pick.part = b.dataset.p; pick.q = ''; $('#q').value = ''; draw(); }; });
+    $('#chips').scrollLeft = sl;
+    if (!sl) { const on = $('#chips').querySelector('.active'); if (on) $('#chips').scrollLeft = on.getBoundingClientRect().left - $('#chips').getBoundingClientRect().left - 40; }
+    $('#chips').querySelectorAll('.chip').forEach((b) => { b.onclick = () => { pick.part = b.dataset.p; pick.eq = 'すべて'; pick.q = ''; $('#q').value = ''; draw(); }; });
     let list;
     if (pick.q) list = all().filter((e) => norm(e.name).includes(norm(pick.q)));
     else if (pick.part === 'よく使う') list = all().filter((e) => counts[e.name]).sort((x, y) => counts[y.name] - counts[x.name]);
-    else if (pick.part === '自分で追加') list = state.customEx || [];
+    else if (pick.part === '自分で追加') list = all().filter((e) => (state.customEx || []).some((c) => c.name === e.name));
     else list = all().filter((e) => e.part === pick.part);
-    const inUse = ctx.inUse;
-    $('#results').innerHTML = list.length ? list.map((e) => `
-      <div class="result" data-name="${esc(e.name)}"><div><div class="name">${esc(e.name)}${inUse.has(e.name) ? '<span class="tag">追加済み</span>' : ''}</div>
-      <div class="sub">${e.part}・${e.kind === 'sec' ? '秒' : e.kind === 'bw' ? '自重' : '重さ×回数'}</div></div><div class="kcal">＋</div></div>`).join('')
-      : `<div class="empty" style="padding:16px 4px">${pick.part === 'よく使う' ? 'まだ記録がありません。部位から選んでください。' : '見つかりません。「新しい種目」から追加できます。'}</div>`;
+    // 器具の絞り込み（部位を選んでいるときだけ。種目がある器具だけ出す）
+    const byPart = !pick.q && STRENGTH_PARTS.includes(pick.part);
+    const eqs = byPart ? STRENGTH_EQUIP.filter((q) => list.some((e) => e.eq === q)) : [];
+    $('#eqchips').innerHTML = eqs.length > 1 ? ['すべて', ...eqs].map((q) => `<button class="chip ${pick.eq === q ? 'active' : ''}" data-q="${q}">${q}</button>`).join('') : '';
+    $('#eqchips').querySelectorAll('.chip').forEach((b) => { b.onclick = () => { pick.eq = b.dataset.q; draw(); }; });
+    let html;
+    if (!list.length) {
+      html = `<div class="empty" style="padding:16px 4px">${pick.part === 'よく使う' && !pick.q ? 'まだ記録がありません。部位から選んでください。' : '見つかりません。下の「リストにない種目を作る」から追加できます。'}</div>`;
+    } else if (byPart && pick.eq === 'すべて' && eqs.length > 1) {
+      // 器具ごとに見出しを付けて並べる
+      html = eqs.map((q) => `<div class="shop-genre">${q}</div>${list.filter((e) => e.eq === q).map(row).join('')}`).join('');
+    } else {
+      html = (byPart && pick.eq !== 'すべて' ? list.filter((e) => e.eq === pick.eq) : list).map(row).join('');
+    }
+    $('#results').innerHTML = html;
     $('#results').querySelectorAll('[data-name]').forEach((el) => {
       el.onclick = () => ctx.onPick(el.dataset.name);
     });
@@ -464,6 +571,7 @@ function openStrengthPicker(ctx = null) {
   $('#q').oninput = (e) => { pick.q = e.target.value.trim(); draw(); };
   $('#custom').onclick = () => openCustomExercise(ctx);
   if (ctx.back) $('#pk-back').onclick = ctx.back;
+  else $('#pk-close').onclick = closeSheet;
   draw();
 }
 
@@ -474,8 +582,9 @@ function openCustomExercise(ctx) {
       <div><label>種目名</label><input type="text" id="c-name" placeholder="例: スミスマシンスクワット"></div>
       <div class="row2">
         <div><label>部位</label><select id="c-part">${STRENGTH_PARTS.map((p) => `<option>${p}</option>`).join('')}</select></div>
-        <div><label>記録のしかた</label><select id="c-kind"><option value="w">重さ×回数</option><option value="bw">自重（加重は任意）</option><option value="sec">秒</option></select></div>
+        <div><label>器具</label><select id="c-eq">${STRENGTH_EQUIP.map((q) => `<option>${q}</option>`).join('')}</select></div>
       </div>
+      <div><label>記録のしかた</label><select id="c-kind"><option value="w">重さ×回数</option><option value="bw">自重（加重は任意）</option><option value="sec">秒</option></select></div>
     </div>
     <div class="btnrow"><button class="btn ghost" id="back">戻る</button><button class="btn primary" id="ok">追加</button></div>`, { short: true });
   $('#close').onclick = closeSheet;
@@ -484,7 +593,7 @@ function openCustomExercise(ctx) {
     const name = $('#c-name').value.trim();
     if (!name) { toast('種目名を入れてください'); return; }
     if (exInfo(name).part !== 'その他') { toast('同じ名前の種目があります'); return; }
-    state.customEx = [{ name, part: $('#c-part').value, kind: $('#c-kind').value }, ...(state.customEx || [])];
+    state.customEx = [{ name, part: $('#c-part').value, eq: $('#c-eq').value, kind: $('#c-kind').value }, ...(state.customEx || [])];
     save();
     ctx.onPick(name);
   };
@@ -578,6 +687,114 @@ function openWorkoutEdit(id) {
     save(); closeSheet(); render(); toast('保存しました');
   };
   calc();
+}
+
+/* =========================================================
+   これまでの記録（カレンダー／部位ごとのセット数／種目ごとの重さ）
+   ========================================================= */
+function strengthLog() {
+  const out = [];
+  for (const [date, d] of Object.entries(state.days)) for (const w of d.workouts || []) out.push({ date, w });
+  return out.sort((a, b) => (a.date < b.date ? -1 : 1));
+}
+function weekStart(date) { // 月曜はじまり
+  const g = parseYmd(date).getDay();
+  return addDays(date, -((g + 6) % 7));
+}
+function progressCardHtml() {
+  const mode = ui.fitGraph || 'cal';
+  const tabs = { cal: 'カレンダー', part: '部位ごと', ex: '種目ごと' };
+  let body = '';
+  const log = strengthLog();
+  if (mode === 'cal') {
+    const m = ui.calMonth || todayStr().slice(0, 7);
+    const first = m + '-01';
+    const days = new Date(+m.slice(0, 4), +m.slice(5, 7), 0).getDate();
+    const pad = parseYmd(first).getDay();
+    const mark = {};
+    for (const { date, w } of log) if (date.startsWith(m)) mark[date] = w.type === 'strength' ? 's' : mark[date] || 'c';
+    for (const [date, d] of Object.entries(state.days)) if (date.startsWith(m) && (d.exercises || []).length && !mark[date]) mark[date] = 'c';
+    const nS = log.filter((x) => x.date.startsWith(m) && x.w.type === 'strength').length;
+    const nC = log.filter((x) => x.date.startsWith(m) && x.w.type === 'cardio').length;
+    const cells = [...Array(pad).fill('<span></span>'), ...Array.from({ length: days }, (_, i) => {
+      const dt = `${m}-${String(i + 1).padStart(2, '0')}`;
+      return `<button class="cal-d ${mark[dt] || ''} ${dt === todayStr() ? 'today' : ''}" data-cal="${dt}">${i + 1}</button>`;
+    })].join('');
+    body = `<div class="cal-head"><button class="iconbtn" id="cal-prev">‹</button><b>${+m.slice(0, 4)}年${+m.slice(5)}月</b><button class="iconbtn" id="cal-next" ${m >= todayStr().slice(0, 7) ? 'disabled' : ''}>›</button></div>
+      <div class="cal">${DOW.map((w) => `<span class="cal-w">${w}</span>`).join('')}${cells}</div>
+      <div class="hint"><span class="cal-key s"></span>筋トレ ${nS}回　<span class="cal-key c"></span>有酸素・その他 ${nC}回　日付を押すとその日に移動します</div>`;
+  } else if (mode === 'part') {
+    const ws = weekStart(todayStr());
+    const lw = addDays(ws, -7);
+    const cnt = { now: {}, prev: {} };
+    for (const { date, w } of log) {
+      if (w.type !== 'strength' || date < lw) continue;
+      const k = date >= ws ? 'now' : 'prev';
+      for (const it of w.items) { const p = exInfo(it.ex).part; cnt[k][p] = (cnt[k][p] || 0) + it.sets.length; }
+    }
+    const parts = [...STRENGTH_PARTS, ...(cnt.now['その他'] || cnt.prev['その他'] ? ['その他'] : [])];
+    const max = Math.max(20, ...parts.map((p) => Math.max(cnt.now[p] || 0, cnt.prev[p] || 0)));
+    body = `<div class="pbars">${parts.map((p) => `<div class="pbar"><span class="pl">${p}</span><div class="pt">
+        <div class="pb now" style="width:${((cnt.now[p] || 0) / max) * 100}%"></div><div class="pb prev" style="width:${((cnt.prev[p] || 0) / max) * 100}%"></div>
+        <i style="left:${(10 / max) * 100}%"></i><i style="left:${(20 / max) * 100}%"></i></div>
+        <span class="pv">${cnt.now[p] || 0}<small>／${cnt.prev[p] || 0}</small></span></div>`).join('')}</div>
+      <div class="hint"><span class="cal-key s"></span>今週（月曜から）　<span class="cal-key p"></span>先週　数字は 今週／先週 のセット数。縦の線は10と20セット。筋肉を大きくする目安は、1部位あたり週10〜20セットと言われています。</div>`;
+  } else {
+    const counts = {};
+    for (const { w } of log) if (w.type === 'strength') for (const it of w.items) counts[it.ex] = (counts[it.ex] || 0) + 1;
+    const names = Object.keys(counts).sort((a, b) => counts[b] - counts[a]);
+    if (!names.length) body = '<div class="empty">筋トレを記録すると、種目ごとの伸びが見られます</div>';
+    else {
+      const name = names.includes(ui.graphEx) ? ui.graphEx : names[0];
+      body = `<select id="g-ex" class="g-ex">${names.map((n) => `<option ${n === name ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>${exProgressChart(name)}`;
+    }
+  }
+  return `<div class="card" id="progress-card">
+    <h2>これまでの記録</h2>
+    <div class="seg" id="g-mode">${Object.entries(tabs).map(([k, l]) => `<button data-g="${k}" class="${mode === k ? 'active' : ''}">${l}</button>`).join('')}</div>
+    <div style="margin-top:10px">${body}</div>
+  </div>`;
+}
+// 種目の伸び: 重さ×回数の種目は「最大重量」と「推定MAX」の2本、それ以外は最多回数／最長秒
+function exProgressChart(name) {
+  const info = exInfo(name);
+  const hist = exHistory(name).reverse();
+  const series = info.kind === 'w'
+    ? [{ label: '最大重量', cls: 'a', v: (h) => Math.max(0, ...h.sets.map((s) => s.w || 0)) },
+       { label: '推定MAX', cls: 'b', v: (h) => Math.max(0, ...h.sets.map((s) => est1RM(s) || 0)) }]
+    : [{ label: info.kind === 'sec' ? '最長（秒）' : '最多回数', cls: 'a', v: (h) => Math.max(0, ...h.sets.map((s) => s.r || 0)) }];
+  const rows = hist.map((h) => ({ date: h.date, vals: series.map((s) => s.v(h) || null) }));
+  if (rows.length < 2) return `<div class="empty">${rows.length ? '2回以上記録するとグラフが出ます' : 'まだ記録がありません'}</div>`;
+  const W = 340, H = 170, L = 34, R = 8, T = 10, B = 20;
+  const all = rows.flatMap((r) => r.vals).filter((v) => v > 0);
+  const lo = Math.min(...all) * 0.95, hi = Math.max(...all) * 1.05;
+  const x = (i) => L + (i / (rows.length - 1)) * (W - L - R);
+  const y = (v) => T + (1 - (v - lo) / (hi - lo || 1)) * (H - T - B);
+  const lines = series.map((s, k) => {
+    const pts = rows.map((r, i) => (r.vals[k] > 0 ? [x(i), y(r.vals[k])] : null)).filter(Boolean);
+    return `<path class="gl ${s.cls}" d="${pts.map((p, i) => `${i ? 'L' : 'M'}${p[0]},${p[1]}`).join('')}"/>${pts.map((p) => `<circle class="gd ${s.cls}" cx="${p[0]}" cy="${p[1]}" r="3"/>`).join('')}`;
+  }).join('');
+  const last = rows[rows.length - 1], first = rows[0];
+  const diff = series.map((s, k) => `${s.label} <b>${r1(last.vals[k] || 0)}</b>${info.kind === 'w' ? 'kg' : ''}（最初から ${(last.vals[k] || 0) - (first.vals[k] || 0) >= 0 ? '+' : ''}${r1((last.vals[k] || 0) - (first.vals[k] || 0))}）`).join('　');
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}">
+      ${[lo, (lo + hi) / 2, hi].map((t) => `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}"/><text x="${L - 4}" y="${y(t) + 3}" text-anchor="end">${r0(t)}</text>`).join('')}
+      ${lines}
+      <text x="${L}" y="${H - 4}">${first.date.slice(5).replace('-', '/')}</text>
+      <text x="${W - R}" y="${H - 4}" text-anchor="end">${last.date.slice(5).replace('-', '/')}</text>
+    </svg>
+    <div class="hint">${series.length > 1 ? '<span class="cal-key s"></span>最大重量　<span class="cal-key b"></span>推定MAX（1回だけ挙げられる重さの目安＝重さ×(1＋回数÷30)、12回以下のセットで計算）<br>' : ''}最新：${diff}</div>`;
+}
+function bindProgressCard() {
+  const c = $('#progress-card');
+  c.querySelectorAll('[data-g]').forEach((b) => { b.onclick = () => { ui.fitGraph = b.dataset.g; render(); }; });
+  if ($('#cal-prev')) {
+    const m = ui.calMonth || todayStr().slice(0, 7);
+    const shift = (n) => { const d = new Date(+m.slice(0, 4), +m.slice(5, 7) - 1 + n, 1); ui.calMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; render(); };
+    $('#cal-prev').onclick = () => shift(-1);
+    $('#cal-next').onclick = () => shift(1);
+    c.querySelectorAll('[data-cal]').forEach((b) => { b.onclick = () => { if (b.dataset.cal > todayStr()) return; ui.date = b.dataset.cal; render(); scrollTo({ top: 0, behavior: 'smooth' }); }; });
+  }
+  if ($('#g-ex')) $('#g-ex').onchange = (e) => { ui.graphEx = e.target.value; render(); };
 }
 
 /* ---------- 種目の推移 ---------- */
