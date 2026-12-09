@@ -25,7 +25,7 @@ const HELP = {
         <h4>理由</h4>
         <ul>
           <li>体脂肪1kg ≒ 7,200kcal。1日−500kcalで1か月に約2kg減ります。</li>
-          <li>筋肉を落とさないペースは<b>1週間に体重の0.5〜1%</b>。あなた（${r1(w)}kg）なら週${r1(w * 0.005)}〜${r1(w * 0.01)}kg＝<b>1日 −${fmt(lo)}〜−${fmt(hi)}kcal</b>です。</li>
+          <li>筋肉を落とさないペースは<b>1週間に体重の0.5〜1%</b>。体重${r1(w)}kgの場合、週${r1(w * 0.005)}〜${r1(w * 0.01)}kg＝<b>1日 −${fmt(lo)}〜−${fmt(hi)}kcal</b>です。</li>
         </ul>
         <table class="help-table">
           <tr><th>1日の差</th><th>1か月</th><th>向いている人</th></tr>
