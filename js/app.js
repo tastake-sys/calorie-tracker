@@ -296,6 +296,7 @@ function renderToday() {
         ／ 運動 ${fmt(s.ex)} ／ 歩数 ${fmt(s.st)} kcal
       </div>
       ${s.t.warnings.map((w) => `<div class="notice">${esc(w)}</div>`).join('')}
+      ${lowIntakeDays(ui.date) >= 3 ? `<div class="notice">直近7日のうち${lowIntakeDays(ui.date)}日、食べた量が基礎代謝（${fmt(s.t.bmr)}kcal）を下回っています。減らしすぎると代謝が下がって停滞・リバウンドしやすくなります。${infoBtn('adapt')}</div>` : ''}
     </div>
 
     <div class="card">
