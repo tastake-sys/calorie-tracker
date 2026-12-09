@@ -29,9 +29,26 @@ function loadState() {
 
 let state = loadState();
 
+let saveWarned = false;
 function save() {
-  localStorage.setItem(STORE_KEY, JSON.stringify(state));
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify(state));
+    saveWarned = false;
+  } catch (e) {
+    console.error(e);
+    // 保存できないまま入力を続けると、更新したときに消えてしまうので知らせる
+    if (!saveWarned) { saveWarned = true; alert('この端末に保存できませんでした。プライベートブラウズや「すべてのCookieをブロック」の設定を確認してください。'); }
+  }
 }
+// 別のタブや、しばらく裏にあった画面が古い中身のまま保存して、新しい記録を上書きしないように、
+// 画面に戻ったときと、別のタブで保存されたときに読み直す
+function reloadState() {
+  const raw = localStorage.getItem(STORE_KEY);
+  if (raw && raw !== JSON.stringify(state)) { state = loadState(); if (typeof render === 'function') render(); }
+}
+addEventListener('storage', (e) => { if (e.key === STORE_KEY) reloadState(); });
+addEventListener('pageshow', (e) => { if (e.persisted) reloadState(); });
+navigator.storage?.persist?.().catch(() => {});
 
 /* =========================================================
    小物
@@ -1113,6 +1130,7 @@ document.querySelectorAll('.tabbar button').forEach((b) => { b.onclick = () => s
 // アプリを開いたまま日付が変わったら「今日」に追従する
 let lastToday = todayStr();
 document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') reloadState();
   if (document.visibilityState === 'visible' && todayStr() !== lastToday) {
     if (ui.date === lastToday) ui.date = todayStr();
     lastToday = todayStr();
