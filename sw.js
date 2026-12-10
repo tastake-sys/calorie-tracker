@@ -1,5 +1,5 @@
 // オフライン用キャッシュ。ファイルを更新したら VERSION を上げる
-const VERSION = 'v24';
+const VERSION = 'v25';
 const CACHE = 'calorie-' + VERSION;
 const FILES = [
   './',
