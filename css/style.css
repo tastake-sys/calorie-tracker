@@ -642,7 +642,7 @@ main { padding: 0 12px; }
 .title-acts { display: flex; align-items: center; gap: 4px; }
 
 /* 推定の値の印（丸で囲む） */
-.est { display: inline-flex; align-items: center; height: 18px; padding: 0 7px; margin-left: 6px; border: 1.5px solid var(--warn); border-radius: 999px; color: var(--warn); font-size: 10.5px; font-weight: 700; vertical-align: 2px; white-space: nowrap; }
+.est { display: inline-flex; align-items: center; height: 18px; padding: 0 7px; margin-left: 6px; border: 1px solid currentColor; border-radius: 999px; color: var(--sub); font-size: 10px; font-weight: 500; opacity: .6; vertical-align: 2px; white-space: nowrap; }
 h3 .est { vertical-align: 3px; }
 
 .item-del { flex-shrink: 0; margin-right: -8px; }
