@@ -718,6 +718,7 @@ function openExercisePicker() {
   draw();
 }
 
+const MIN_VALS = Array.from({ length: 48 }, (_, i) => (i + 1) * 5); // 5〜240分
 function openExerciseAmount({ ex, entry }) {
   const name = entry ? entry.name : ex.name;
   const mets = entry ? entry.mets : ex.mets;
@@ -726,13 +727,12 @@ function openExerciseAmount({ ex, entry }) {
 
   openSheet(`
     <div class="sheet-title"><h3>${esc(name)}</h3><button class="iconbtn" id="close">✕</button></div>
-    <div class="chips" style="justify-content:center">${[10, 15, 30, 45, 60, 90].map((m) => `<button class="chip" data-m="${m}">${m}分</button>`).join('')}</div>
-    <div class="amount">
-      <button class="stepper" id="minus">−</button>
-      <input type="number" inputmode="numeric" id="amt">
-      <button class="stepper" id="plus">＋</button>
+    <div class="wp-top">
+      <button class="wp-pm" id="minus" aria-label="5分 減らす">−5</button>
+      <label class="wp-val"><input type="number" inputmode="numeric" id="amt"><span>分</span></label>
+      <button class="wp-pm" id="plus" aria-label="5分 増やす">＋5</button>
     </div>
-    <div class="hint" style="text-align:center;margin-top:-6px">分</div>
+    ${wheelHtml('min-wheel', MIN_VALS, (m) => `${m}分`)}
     <div style="text-align:center;margin-top:12px;font-size:22px;font-weight:800" id="kcal"></div>
     <div class="hint" style="text-align:center">(${mets} METs − 1) × ${r1(w)}kg × 時間 × 1.05</div>
     <div class="btnrow">
@@ -740,19 +740,15 @@ function openExerciseAmount({ ex, entry }) {
       <button class="btn primary" id="ok">${entry ? '保存' : '追加'}</button>
     </div>`, { short: true });
 
-  const draw = () => {
-    $('#amt').value = min;
-    $('#kcal').textContent = `−${fmt(exerciseKcal(mets, min, w))} kcal`;
-    document.querySelectorAll('[data-m]').forEach((b) => b.classList.toggle('active', +b.dataset.m === min));
-  };
-  document.querySelectorAll('[data-m]').forEach((b) => { b.onclick = () => { min = +b.dataset.m; draw(); }; });
-  $('#minus').onclick = () => { min = Math.max(5, min - 5); draw(); };
-  $('#plus').onclick = () => { min += 5; draw(); };
+  const showKcal = () => { $('#kcal').textContent = `−${fmt(exerciseKcal(mets, min, w))} kcal`; };
+  const wh = bindWheel($('#min-wheel'), MIN_VALS, min, (v) => { min = v; $('#amt').value = v; showKcal(); });
+  const draw = () => { $('#amt').value = min; showKcal(); wh.go(min); };
+  $('#minus').onclick = () => { min = Math.max(5, Math.ceil(min / 5) * 5 - 5); draw(); };
+  $('#plus').onclick = () => { min = Math.floor(min / 5) * 5 + 5; draw(); };
   $('#amt').oninput = (e) => {
     const v = num(e.target.value);
     if (v == null || v < 0) return;
-    min = v;
-    $('#kcal').textContent = `−${fmt(exerciseKcal(mets, min, w))} kcal`;
+    min = v; showKcal(); wh.go(v);
   };
   $('#close').onclick = closeSheet;
   if (entry) $('#del').onclick = () => deleteExercise(entry.id);

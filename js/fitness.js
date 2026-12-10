@@ -315,8 +315,9 @@ function activeHtml() {
           <div class="hint" style="margin:0">${a.date === todayStr() ? '' : dateLabel(a.date) + 'の記録・'}${live ? `経過 <b id="elapsed">${fmtClock(Date.now() - a.startedAt)}</b>・約<b id="live-kcal">${fmt(strengthKcal({ min: elapsedMin(), intensity: a.intensity, hr: a.hr }, a.date).kcal)}</b>kcal` : '時間は終了時に入力'}</div>
         </div>
       </div>
+      ${a.items.length ? '' : '<div class="hint" style="margin:10px 0 0">まだ種目がありません。下のボタンから、部位と器具をえらんで種目を入れてください。</div>'}
       ${a.items.map((it, i) => exCardHtml(it, i)).join('')}
-      <button class="btn ghost block" id="add-exercise" style="margin-top:10px">＋ 種目を追加</button>
+      <button class="btn add-ex block" id="add-exercise">＋ 種目を追加<small>部位・器具から選べます</small></button>
       <div class="btnrow">
         <button class="btn danger" id="a-cancel">破棄</button>
         <button class="btn primary" id="a-finish">終了して記録</button>
@@ -335,16 +336,17 @@ function exCardHtml(it, i) {
       <div class="ex-head">
         ${state.active.items.length > 1 ? '<span class="drag" aria-label="ドラッグで並べ替え">≡</span>' : ''}
         <button class="ex-name" data-hist="${esc(it.ex)}">${esc(it.ex)} <span>›</span></button>
-        <button class="iconbtn" data-swap="${i}" aria-label="別の種目に入れ替え">⇄</button>
+        <button class="swapbtn" data-swap="${i}" aria-label="別の種目に入れ替え">⇄ 入替</button>
         <button class="iconbtn" data-rmex="${i}" aria-label="種目を削除">✕</button>
       </div>
-      ${it.startHint && !it.sets.some((s) => s.done) ? `<div class="hint" style="margin:0 0 6px">初めての種目なので、軽めの目安の重さを入れています${info.eq === 'ダンベル' ? '（ダンベルは片手の重さ）' : ''}。合わなければ直してください。</div>` : ''}
+      ${it.startHint && !it.sets.some((s) => s.done) ? `<div class="hint" style="margin:0 0 6px">初めての種目なので、軽めの目安の重さを入れています。合わなければ直してください。</div>` : ''}
       ${pl && pl.rmax ? `<div class="target">目標 ${it.sets.length}セット × ${pl.rmin && pl.rmin !== pl.rmax ? `${pl.rmin}〜` : ''}${pl.rmax}${unit}</div>` : ''}
       ${sug ? `<div class="suggest">前回 ${sug.n}セットとも${sug.r}${unit}以上できました。<b>${sug.to}kg</b> に上げますか？
         <div class="acts"><button class="linkbtn" data-up="${i}">上げる</button><button class="linkbtn muted" data-keep="${i}">今回はそのまま</button></div></div>` : ''}
       ${prev ? `<div class="prev">前回 ${prev.date.slice(5).replace('-', '/')}: ${prev.sets.map((s) => setLabel(s, info.kind)).join(', ')}
         <button class="linkbtn" data-copyprev="${i}">前回と同じ</button></div>` : ''}
-      <div class="set-head"><span>#</span><span>${info.kind === 'bw' ? '加重kg' : 'kg'}</span><span>${unit}</span><span></span></div>
+      ${(() => { const sd = sideInfo(it.ex); const note = sideNote(it.ex); return `${note ? `<div class="side-note">${esc(note)}</div>` : ''}
+      <div class="set-head"><span>#</span><span>${info.kind === 'bw' ? '加重kg' : 'kg'}${sd.w ? `<small>（${sd.w}）</small>` : ''}</span><span>${unit}${sd.r ? `<small>（${sd.r}）</small>` : ''}</span><span></span></div>`; })()}
       ${it.sets.map((s, j) => {
         const ps = prev?.sets[j] || prev?.sets[prev.sets.length - 1];
         return `<div class="set-row ${s.done ? 'done' : ''}">
@@ -361,6 +363,56 @@ function exCardHtml(it, i) {
     </div>`;
 }
 
+/* ---------- ダイヤル（重さ・時間で使う） ---------- */
+const WHEEL_ROW = 44;
+function wheelHtml(id, vals, fmtV = (x) => x) {
+  return `<div class="wp-wheel-wrap"><div class="wp-wheel" id="${id}">
+      <div style="height:${WHEEL_ROW * 2}px"></div>
+      ${vals.map((x) => `<div class="wp-item" data-v="${x}">${fmtV(x)}</div>`).join('')}
+      <div style="height:${WHEEL_ROW * 2}px"></div>
+    </div><div class="wp-band"></div></div>`;
+}
+// 戻り値の go(値) でダイヤルを動かす。回して止まったら onPick(値)
+function bindWheel(wheel, vals, cur, onPick) {
+  const idx = (x) => { let k = 0; vals.forEach((v, i) => { if (Math.abs(v - x) < Math.abs(vals[k] - x)) k = i; }); return k; };
+  const mark = (x) => wheel.querySelectorAll('.wp-item').forEach((el) => el.classList.toggle('on', +el.dataset.v === x));
+  const go = (x, smooth = true) => { mark(x); wheel.scrollTo({ top: idx(x) * WHEEL_ROW, behavior: smooth ? 'smooth' : 'auto' }); };
+  requestAnimationFrame(() => go(cur, false));
+  let t;
+  wheel.onscroll = () => {
+    clearTimeout(t);
+    t = setTimeout(() => {
+      const v = vals[Math.max(0, Math.min(vals.length - 1, Math.round(wheel.scrollTop / WHEEL_ROW)))];
+      mark(v); onPick(v);
+    }, 80);
+  };
+  wheel.onclick = (e) => { const el = e.target.closest('.wp-item'); if (el) { go(+el.dataset.v); onPick(+el.dataset.v); } };
+  return { go, mark };
+}
+
+/* ---------- 片手・片側の表記 ---------- */
+const PER_SIDE_REPS = ['ワンハンドロウ', 'ブルガリアンスクワット', 'ランジ', '自重ランジ', 'キックバック', 'ケーブルキックバック', 'サイドプランク', 'ダンベルカール', 'ハンマーカール'];
+const ONE_SIDE_RE = /ワンハンド|ワンアーム|片手|片腕|片脚|片足|シングル|アイソラテラル/;
+// w: 重さの欄の補足, r: 回数（秒）の補足
+function sideInfo(ex) {
+  const info = exInfo(ex);
+  const iso = /アイソラテラル/.test(ex);
+  return {
+    w: info.kind === 'bw' ? '' : info.eq === 'ダンベル' || /ケトルベル/.test(ex) ? '片手' : iso ? '片側' : '',
+    r: PER_SIDE_REPS.includes(ex) || ONE_SIDE_RE.test(ex) ? '片側' : '',
+  };
+}
+function sideNote(ex) {
+  const sd = sideInfo(ex);
+  const info = exInfo(ex);
+  const parts = [];
+  if (sd.w === '片手') parts.push('重さは片手に持つ1個の重さ');
+  if (sd.w === '片側') parts.push('重さは片側のレバーに付けた重さ');
+  if (info.kind === 'bw') parts.push('加重kgはベルトなどで足した重さだけ（体重は入れない）');
+  if (sd.r) parts.push(`${info.kind === 'sec' ? '秒数' : '回数'}は片側ぶん`);
+  return parts.join('・');
+}
+
 /* ---------- 重さを選ぶ（− ／ ＋ とダイヤル） ---------- */
 function weightStep(ex) { return exInfo(ex).eq === 'ダンベル' ? 1 : 2.5; }
 function openWeightPicker(i, j, ph) {
@@ -368,56 +420,30 @@ function openWeightPicker(i, j, ph) {
   const s = it.sets[j];
   const info = exInfo(it.ex);
   const step = weightStep(it.ex);
+  const sd = sideInfo(it.ex);
   let cur = s.w ?? num(ph) ?? 0;
   const max = Math.max(step === 1 ? 60 : 200, Math.ceil((cur + step * 20) / step) * step);
   const vals = [];
   for (let x = 0; x <= max + 1e-9; x += step) vals.push(Math.round(x * 10) / 10);
-  const ROW = 44;
+  const note = sideNote(it.ex);
   openSheet(`
     <div class="sheet-title"><h3>${esc(it.ex)}・${j + 1}セット目</h3><button class="iconbtn" id="close">✕</button></div>
     <div class="wp-top">
       <button class="wp-pm" id="wp-minus" aria-label="${step}kg 下げる">−${step}</button>
-      <label class="wp-val"><input id="wp-in" type="number" inputmode="decimal" step="${step}" value="${cur}"><span>${info.kind === 'bw' ? '加重kg' : 'kg'}</span></label>
+      <label class="wp-val"><input id="wp-in" type="number" inputmode="decimal" step="${step}" value="${cur}"><span>${info.kind === 'bw' ? '加重kg' : 'kg'}${sd.w ? `<br>（${sd.w}）` : ''}</span></label>
       <button class="wp-pm" id="wp-plus" aria-label="${step}kg 上げる">＋${step}</button>
     </div>
-    <div class="wp-wheel-wrap"><div class="wp-wheel" id="wp-wheel">
-      <div style="height:${ROW * 2}px"></div>
-      ${vals.map((x) => `<div class="wp-item" data-v="${x}">${x}</div>`).join('')}
-      <div style="height:${ROW * 2}px"></div>
-    </div><div class="wp-band"></div></div>
-    <div class="hint" style="text-align:center">回すか − ／ ＋ で選べます${info.eq === 'ダンベル' ? '（ダンベルは片手の重さ）' : ''}</div>
+    ${wheelHtml('wp-wheel', vals)}
+    <div class="hint" style="text-align:center">${note ? esc(note) + '<br>' : ''}回すか − ／ ＋ で選べます</div>
     <button class="btn primary block" id="wp-ok" style="margin-top:12px">決定</button>`, { short: true });
-  const wheel = $('#wp-wheel');
   const inp = $('#wp-in');
-  const mark = () => wheel.querySelectorAll('.wp-item').forEach((el) => el.classList.toggle('on', +el.dataset.v === cur));
-  const scrollTo = (smooth) => {
-    const k = Math.max(0, Math.min(vals.length - 1, Math.round(cur / step)));
-    wheel.scrollTo({ top: k * ROW, behavior: smooth ? 'smooth' : 'auto' });
-  };
-  const setCur = (x, fromWheel) => {
-    cur = Math.max(0, Math.round(x * 100) / 100);
-    inp.value = cur;
-    mark();
-    if (!fromWheel) scrollTo(true);
-  };
-  requestAnimationFrame(() => { scrollTo(false); mark(); });
-  let t;
-  wheel.onscroll = () => {
-    clearTimeout(t);
-    t = setTimeout(() => {
-      const k = Math.max(0, Math.min(vals.length - 1, Math.round(wheel.scrollTop / ROW)));
-      if (vals[k] !== cur) setCur(vals[k], true);
-    }, 80);
-  };
-  wheel.onclick = (e) => { const el = e.target.closest('.wp-item'); if (el) setCur(+el.dataset.v); };
+  const wh = bindWheel($('#wp-wheel'), vals, cur, (v) => { cur = v; inp.value = v; });
+  const setCur = (x) => { cur = Math.max(0, Math.round(x * 100) / 100); inp.value = cur; wh.go(cur); };
   $('#wp-minus').onclick = () => setCur(Math.ceil(cur / step - 1e-9) * step - step);
   $('#wp-plus').onclick = () => setCur(Math.floor(cur / step + 1e-9) * step + step);
-  inp.oninput = () => { const n = num(inp.value); if (n != null && n >= 0) { cur = n; mark(); scrollTo(true); } };
+  inp.oninput = () => { const n = num(inp.value); if (n != null && n >= 0) { cur = n; wh.go(n); } };
   $('#close').onclick = closeSheet;
-  $('#wp-ok').onclick = () => {
-    s.w = cur;
-    save(); closeSheet(); render();
-  };
+  $('#wp-ok').onclick = () => { s.w = cur; save(); closeSheet(); render(); };
 }
 
 function bindActive() {

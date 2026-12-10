@@ -220,7 +220,7 @@ function drawRoutineEditor(keepScroll = false) {
           <div class="rt-exname">
             ${d.exs.length > 1 ? '<span class="drag" aria-label="ドラッグで並べ替え">≡</span>' : ''}
             <button class="rt-extoggle" data-open="${ei}"><span>${esc(e.ex)}</span><small>${exSummary(e)}</small></button>
-            <button class="iconbtn" data-exswap="${ei}" aria-label="別の種目に入れ替え">⇄</button>
+            <button class="swapbtn" data-exswap="${ei}" aria-label="別の種目に入れ替え">⇄ 入替</button>
             <button class="iconbtn" data-exdel="${ei}" aria-label="種目を外す">✕</button>
           </div>
           ${open ? `<div class="rt-exctl">
@@ -233,9 +233,9 @@ function drawRoutineEditor(keepScroll = false) {
         </div>`;
       }).join('') || '<div class="empty" style="padding:12px 4px">種目がありません</div>'}
       </div>
-      <button class="btn ghost block" id="re-addex" style="margin-top:8px">＋ 種目を追加</button>
+      <button class="btn add-ex block" id="re-addex">＋ 種目を追加<small>部位・器具から選べます</small></button>
     </div>` : '<div class="empty">「＋ 日」で日を作ってください</div>'}
-    <div class="hint">種目名を押すと、セット数・目標回数・重さの上げ幅を変えられます。≡ をつかむと並べ替え、⇄ で別の種目に入れ替えられます。</div>
+    <div class="hint">種目名を押すと、セット数・目標回数・重さの上げ幅を変えられます。≡ をつかむと並べ替え、「⇄ 入替」で別の種目に入れ替えられます。</div>
     <div class="btnrow">
       ${rtDraft.isNew ? '<button class="btn ghost" id="re-cancel">やめる</button>' : '<button class="btn danger" id="re-del">削除</button>'}
       <button class="btn primary" id="re-save">${rtDraft.isNew ? '保存して完成' : '保存'}</button>
