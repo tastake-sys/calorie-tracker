@@ -29,6 +29,21 @@ function loadState() {
 
 let state = loadState();
 
+/* 画面の色（標準は暗い）。記録とは別に保存する */
+const THEME_KEY = 'calorie-tracker-theme';
+function getTheme() { return localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark'; }
+function setTheme(t) {
+  try { localStorage.setItem(THEME_KEY, t); } catch (e) { /* 保存できなくても表示だけ変える */ }
+  applyTheme();
+}
+function applyTheme() {
+  const t = getTheme();
+  if (t === 'light') document.documentElement.dataset.theme = 'light';
+  else delete document.documentElement.dataset.theme;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t === 'light' ? '#f3f6f9' : '#0f1726');
+}
+applyTheme();
+
 let saveWarned = false;
 function save() {
   try {
@@ -1036,6 +1051,11 @@ function renderSettings() {
     </div>
 
     <div class="card">
+      <h2>画面の色</h2>
+      <div class="seg" id="theme">${[['dark', '暗い'], ['light', '明るい']].map(([k, l]) => `<button data-k="${k}" class="${getTheme() === k ? 'active' : ''}">${l}</button>`).join('')}</div>
+    </div>
+
+    <div class="card">
       <h2>データ</h2>
       <div class="list-row">
         <div><div>バックアップを書き出す</div><div class="hint" style="margin:0">機種変更の前に保存しておけます</div></div>
@@ -1061,6 +1081,7 @@ function renderSettings() {
     <div class="foot">カロリー管理 v1.0 ・ データはこの端末内にのみ保存されています</div>`;
 
   $('#feedback').onclick = openFeedback;
+  $('#theme').querySelectorAll('button').forEach((b) => { b.onclick = () => { setTheme(b.dataset.k); render(); }; });
   $('#psave').onclick = () => {
     const p = readProfileForm();
     if (!p) return;
