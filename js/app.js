@@ -1122,7 +1122,7 @@ function renderOnboarding() {
     <div class="card">
       <div class="welcome">
         <div class="welcome-ic">${ic('bowl')}</div>
-        <h2>カロリー管理へようこそ</h2>
+        <h2>たべトレへようこそ</h2>
         <p>消費カロリーと目標を計算するために、まずプロフィールを入れてください。データはこの端末の中だけに保存されます。</p>
       </div>
     </div>
@@ -1198,7 +1198,7 @@ function renderSettings() {
         <button class="linkbtn" id="feedback">書く</button>
       </div>
     </div>
-    <div class="foot">カロリー管理 v1.0 ・ データはこの端末内にのみ保存されています</div>`;
+    <div class="foot">たべトレ v1.0 ・ データはこの端末内にのみ保存されています</div>`;
 
   $('#feedback').onclick = openFeedback;
   $('#theme').querySelectorAll('button').forEach((b) => { b.onclick = () => { setTheme(b.dataset.k); render(); }; });

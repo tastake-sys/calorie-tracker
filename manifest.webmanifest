@@ -1,6 +1,6 @@
 {
-  "name": "カロリー管理",
-  "short_name": "カロリー",
+  "name": "たべトレ",
+  "short_name": "たべトレ",
   "description": "摂取・消費カロリー、体重、PFCを記録するアプリ",
   "start_url": "./",
   "scope": "./",
