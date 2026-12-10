@@ -1,22 +1,22 @@
 :root {
-  /* 標準は暗い画面（ネイビー×ミント） */
-  --bg: #0f1726;
-  --card: #18233a;
-  --text: #e8eef7;
-  --sub: #8a9ab3;
-  --line: #25324a;
-  --accent: #3ee0c8;
-  --on-accent: #0b1a1f;
-  --accent-weak: #1c3340;
-  --warn: #ffbe55;
+  /* 標準は暗い画面（炭×アンバー） */
+  --bg: #121212;
+  --card: #1d1d1d;
+  --text: #ededed;
+  --sub: #9a9a9a;
+  --line: #2c2c2c;
+  --accent: #f2a93b;
+  --on-accent: #2a1a02;
+  --accent-weak: #33260f;
+  --warn: #ffcf70;
   --bad: #ff6b6b;
-  --good: #3ee0c8;
+  --good: #7ed48a;
   --p: #5b9dff;
-  --f: #ffbe55;
+  --f: #f0789b;
   --c: #b49bff;
-  --chip: #1f2b44;
-  --tabbar: #0c1320;
-  --sheet: #1f2c47;
+  --chip: #262626;
+  --tabbar: #0c0c0c;
+  --sheet: #222222;
   --shadow: none;
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-t: env(safe-area-inset-top, 0px);
@@ -30,14 +30,14 @@
   --text: #16233a;
   --sub: #5b6b80;
   --line: #e1e7ee;
-  --accent: #16a896;
+  --accent: #c47a10;
   --on-accent: #ffffff;
-  --accent-weak: #d6f3ef;
+  --accent-weak: #f8ead2;
   --warn: #e8a33d;
   --bad: #e5484d;
-  --good: #16a896;
+  --good: #2e9e4f;
   --p: #3d6fd9;
-  --f: #e8a33d;
+  --f: #e0587f;
   --c: #8a6ae6;
   --chip: #eaeff4;
   --tabbar: #ffffff;

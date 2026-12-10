@@ -40,7 +40,7 @@ function applyTheme() {
   const t = getTheme();
   if (t === 'light') document.documentElement.dataset.theme = 'light';
   else delete document.documentElement.dataset.theme;
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t === 'light' ? '#f3f6f9' : '#0f1726');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t === 'light' ? '#f3f6f9' : '#121212');
 }
 applyTheme();
 
