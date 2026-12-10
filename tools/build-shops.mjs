@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const dir = join(root, 'data', 'shops');
+const SKIP_SNACK = /ガム|ACUO|のど飴|キャンディ|キャンデー|タブレット|小梅|ドロップ|ミンティア|フリスク/;
 const GENRES = ['牛丼・定食', 'ハンバーガー', 'カフェ', 'うどん・そば', 'ラーメン・中華', 'カレー', 'ファミレス', '寿司', '弁当', 'ピザ', 'ドーナツ・スイーツ', 'コンビニ', 'お菓子'];
 
 const shops = [];
@@ -19,6 +20,8 @@ for (const file of readdirSync(dir).filter((f) => f.endsWith('.json') && !f.star
   const items = [];
   for (const it of d.items || []) {
     const name = String(it.name || '').trim();
+    // お菓子のうち、ガム・飴・タブレットは記録する人が少ないので入れない（2026-12-10 ユーザー判断）
+    if (d.genre === 'お菓子' && SKIP_SNACK.test(name)) continue;
     const kcal = Number(it.kcal);
     if (!name || !Number.isFinite(kcal) || kcal < 0 || kcal > 4000) { problems.push(`${file}: 不正な行 ${JSON.stringify(it)}`); continue; }
     if (seen.has(name)) { problems.push(`${file}: 重複 ${name}`); continue; }

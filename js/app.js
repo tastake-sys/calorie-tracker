@@ -523,9 +523,13 @@ function shopFoods() {
   if (typeof SHOPS === 'undefined') return shopFoodCache;
   for (const s of SHOPS) {
     for (const [item, kcal, p, f, c] of s.items) {
+      // お菓子などは名前の最後に「1袋(55g)」のような単位がある → 単位として出し、重さがあればグラムでも入れられるように
+      const um = s.genre === 'お菓子' && item.match(/\s*(\d+(?:食分|小袋|個包装|袋|枚|箱|個|本|カップ|容器|包装|包|粒|パック|製品|切れ|杯|皿)(?:\s*[（(][^（()）]*[)）])?|\d+(?:\.\d+)?g)$/);
+      const label = um ? item.slice(0, um.index).trim() : item;
+      const gm = um && um[1].match(/([\d.]+)\s*g/);
       shopFoodCache.push({
-        key: `s:${s.id}:${item}`, cat: 'お店', shop: s, chain: s.chain, item,
-        name: `${s.chain} ${item}`, unit: '1食', g: null,
+        key: `s:${s.id}:${item}`, cat: 'お店', shop: s, chain: s.chain, item: label,
+        name: `${s.chain} ${label}`, unit: um ? um[1].replace(/\s+/g, '') : '1食', g: gm ? Number(gm[1]) : null,
         kcal, p: p ?? 0, f: f ?? 0, c: c ?? 0, yomi: s.yomi,
       });
     }
