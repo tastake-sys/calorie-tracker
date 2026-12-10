@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const dir = join(root, 'data', 'shops');
-const GENRES = ['牛丼・定食', 'ハンバーガー', 'カフェ', 'うどん・そば', 'ラーメン・中華', 'カレー', 'ファミレス', '寿司', '弁当', 'ピザ', 'ドーナツ・スイーツ', 'コンビニ'];
+const GENRES = ['牛丼・定食', 'ハンバーガー', 'カフェ', 'うどん・そば', 'ラーメン・中華', 'カレー', 'ファミレス', '寿司', '弁当', 'ピザ', 'ドーナツ・スイーツ', 'コンビニ', 'お菓子'];
 
 const shops = [];
 const problems = [];
