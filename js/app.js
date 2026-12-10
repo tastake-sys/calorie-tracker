@@ -106,12 +106,20 @@ function norm(s) {
     .replace(/[\s　]/g, '');
 }
 
-function toast(msg) {
+// undo を渡すと「元に戻す」ボタン付きで少し長く出す
+function toast(msg, undo) {
   const t = $('#toast');
   t.textContent = msg;
+  if (undo) {
+    const b = document.createElement('button');
+    b.className = 'toast-undo';
+    b.textContent = '元に戻す';
+    b.onclick = () => { t.hidden = true; undo(); };
+    t.append(b);
+  }
   t.hidden = false;
   clearTimeout(toast._t);
-  toast._t = setTimeout(() => { t.hidden = true; }, 1800);
+  toast._t = setTimeout(() => { t.hidden = true; }, undo ? 5000 : 1800);
 }
 
 function day(date, create = false) {
@@ -375,12 +383,32 @@ function openMealSheet(mealKey) {
         <li class="item" data-food="${f.id}">
           <div><div class="name">${esc(f.name)}${isEst(f.key) ? EST_BADGE : ''}</div><div class="sub">${esc(qtyLabel(f))}・P${r1(f.p)} F${r1(f.f)} C${r1(f.c)}</div></div>
           <div class="kcal">${fmt(f.kcal)}</div>
+          <button class="iconbtn item-del" data-delfood="${f.id}" aria-label="${esc(f.name)}を削除">${ic('x')}</button>
         </li>`).join('')}
     </ul>
     <div class="btnrow"><button class="btn primary" id="meal-add">${ic('plus')} ${m.label}に追加</button></div>`, { short: true });
   $('#close').onclick = closeSheet;
   $('#meal-add').onclick = () => openFoodPicker(mealKey);
   document.querySelectorAll('#sheet-body [data-food]').forEach((li) => { li.onclick = () => openFoodEdit(li.dataset.food); });
+  document.querySelectorAll('#sheet-body [data-delfood]').forEach((b) => {
+    b.onclick = (e) => {
+      e.stopPropagation();
+      const date = ui.date;
+      const dd = day(date, true);
+      const idx = dd.foods.findIndex((f) => f.id === b.dataset.delfood);
+      if (idx < 0) return;
+      const [removed] = dd.foods.splice(idx, 1);
+      cleanupDay(date);
+      save(); render();
+      if (dd.foods.some((f) => f.meal === mealKey)) openMealSheet(mealKey); else closeSheet();
+      toast(`${removed.name}を削除しました`, () => {
+        const d2 = day(date, true);
+        d2.foods.splice(Math.min(idx, d2.foods.length), 0, removed);
+        save(); render();
+        if (!$('#sheet').hidden) openMealSheet(mealKey);
+      });
+    };
+  });
 }
 
 // 体重・歩数の入力
