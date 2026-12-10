@@ -482,11 +482,10 @@ function openFeedback() {
 }
 // お店のメニュー（js/shops.js）を食品と同じ形にする。キーは名前ベースなので再生成しても変わらない
 let shopFoodCache = null;
-// 推定の値か（お店の key 's:店id:品名' から判断）。丸で囲った「推定」を出す
+// 推定の値か。公式の表示も「目安」なので、アプリに入っている食品（一般の食品 'b…'・お店 's:…'）はすべて推定とする。
+// 自分で入れたもの（マイ食品・手入力）は付けない
 function isEst(key) {
-  if (!key || !key.startsWith('s:') || typeof SHOPS === 'undefined') return false;
-  const sh = SHOPS.find((x) => x.id === key.split(':')[1]);
-  return !!(sh && (sh.pfcEst || sh.kcalEst));
+  return !!key && (key.startsWith('s:') || /^b\d+$/.test(key));
 }
 const EST_BADGE = '<span class="est" title="推定の値">推定</span>';
 
