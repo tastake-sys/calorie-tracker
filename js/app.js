@@ -373,7 +373,7 @@ function openMealSheet(mealKey) {
     <ul class="items">
       ${items.map((f) => `
         <li class="item" data-food="${f.id}">
-          <div><div class="name">${esc(f.name)}</div><div class="sub">${esc(qtyLabel(f))}・P${r1(f.p)} F${r1(f.f)} C${r1(f.c)}</div></div>
+          <div><div class="name">${esc(f.name)}${isEst(f.key) ? EST_BADGE : ''}</div><div class="sub">${esc(qtyLabel(f))}・P${r1(f.p)} F${r1(f.f)} C${r1(f.c)}</div></div>
           <div class="kcal">${fmt(f.kcal)}</div>
         </li>`).join('')}
     </ul>
@@ -482,6 +482,14 @@ function openFeedback() {
 }
 // お店のメニュー（js/shops.js）を食品と同じ形にする。キーは名前ベースなので再生成しても変わらない
 let shopFoodCache = null;
+// 推定の値か（お店の key 's:店id:品名' から判断）。丸で囲った「推定」を出す
+function isEst(key) {
+  if (!key || !key.startsWith('s:') || typeof SHOPS === 'undefined') return false;
+  const sh = SHOPS.find((x) => x.id === key.split(':')[1]);
+  return !!(sh && (sh.pfcEst || sh.kcalEst));
+}
+const EST_BADGE = '<span class="est" title="推定の値">推定</span>';
+
 function shopFoods() {
   if (shopFoodCache) return shopFoodCache;
   shopFoodCache = [];
@@ -566,7 +574,7 @@ function openFoodPicker(meal) {
     $('#results').innerHTML = head + (list.length
       ? shown.map((f) => `
           <div class="result" data-key="${esc(f.key)}">
-            <div><div class="name">${esc(f.item || f.name)}${f.mine ? '<span class="tag">マイ</span>' : ''}</div><div class="sub">${f.chain && !inChain() ? `${esc(f.chain)}・` : ''}${esc(f.unit)}・P${r1(f.p)} F${r1(f.f)} C${r1(f.c)}${f.shop?.pfcEst ? '（推定）' : ''}</div></div>
+            <div><div class="name">${esc(f.item || f.name)}${f.mine ? '<span class="tag">マイ</span>' : ''}${isEst(f.key) ? EST_BADGE : ''}</div><div class="sub">${f.chain && !inChain() ? `${esc(f.chain)}・` : ''}${esc(f.unit)}・P${r1(f.p)} F${r1(f.f)} C${r1(f.c)}</div></div>
             <div class="kcal">${fmt(f.kcal)} kcal</div>
           </div>`).join('') + (list.length > shown.length ? `<div class="empty" style="padding:12px 4px">ほか${list.length - shown.length}件。言葉を足して絞り込んでください。</div>` : '')
       : `<div class="empty" style="padding:16px 4px">${pick.q ? '見つかりませんでした。「手入力」から追加できます。' : pick.cat === '最近' ? '最近使った食品はまだありません' : pick.cat === 'マイ食品' ? 'マイ食品はまだありません。「手入力」で保存できます。' : ''}</div>`);
@@ -601,7 +609,7 @@ function openAmount({ food, meal, entry }) {
 
   openSheet(`
     <div class="sheet-title">
-      <h3>${esc(name)}</h3>
+      <h3>${esc(name)}${isEst(entry ? entry.key : food.key) ? EST_BADGE : ''}</h3>
       <button class="iconbtn" id="close">${ic('x')}</button>
     </div>
     ${g ? `<div class="seg" id="mode"><button data-m="qty">${esc(unit)}単位</button><button data-m="g">グラム</button></div>` : `<div class="hint">1単位 = ${esc(unit)}</div>`}
