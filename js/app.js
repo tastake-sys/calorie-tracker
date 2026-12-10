@@ -546,7 +546,8 @@ function matchAll(list, q) {
 const MAX_RESULTS = 150;
 
 function openFoodPicker(meal) {
-  const pick = { meal, q: '', cat: state.recent.length ? '最近' : 'すべて', chain: null };
+  // cart: まとめて追加するカゴ [{food, qty}]。品を押すたびに1つずつ増える
+  const pick = { meal, q: '', cat: state.recent.length ? '最近' : 'すべて', chain: null, cart: [] };
   const hasShops = shopFoods().length > 0;
   openSheet(`
     <div class="sheet-title">
@@ -555,7 +556,8 @@ function openFoodPicker(meal) {
     </div>
     <input class="search" id="q" type="search" placeholder="${hasShops ? '食品名・店名で検索（例: すき家 牛丼）' : '食品名で検索（例: ごはん、からあげ）'}" autocomplete="off">
     <div class="chips" id="chips"></div>
-    <div class="results" id="results"></div>`);
+    <div class="results" id="results"></div>
+    <div class="btnrow cart-bar" id="cart" hidden></div>`);
 
   const cats = ['最近', ...(hasShops ? ['お店'] : []), 'すべて', 'マイ食品', ...FOOD_CATEGORIES];
   const inChain = () => pick.cat === 'お店' && pick.chain;
@@ -607,8 +609,56 @@ function openFoodPicker(meal) {
       : `<div class="empty" style="padding:16px 4px">${pick.q ? '見つかりませんでした。「手入力」から追加できます。' : pick.cat === '最近' ? '最近使った食品はまだありません' : pick.cat === 'マイ食品' ? 'マイ食品はまだありません。「手入力」で保存できます。' : ''}</div>`);
     if (head) $('#chain-back').onclick = () => { pick.chain = null; pick.q = ''; $('#q').value = ''; drawChips(); drawResults(); };
     $('#results').querySelectorAll('.result').forEach((el) => {
-      el.onclick = () => openAmount({ food: findFood(el.dataset.key), meal: pick.meal });
+      el.onclick = () => {
+        const food = findFood(el.dataset.key);
+        if (!food) return;
+        const c = pick.cart.find((x) => x.food.key === food.key);
+        if (c) c.qty += 1; else pick.cart.push({ food, qty: 1 });
+        drawCart(); markCart();
+      };
     });
+    markCart();
+  };
+  // 一覧の品に、カゴに入っている数を出す
+  const markCart = () => {
+    $('#results').querySelectorAll('.result').forEach((el) => {
+      const c = pick.cart.find((x) => x.food.key === el.dataset.key);
+      el.classList.toggle('in-cart', !!c);
+      el.querySelector('.cart-n')?.remove();
+      if (c) el.querySelector('.kcal').insertAdjacentHTML('afterbegin', `<span class="cart-n">×${c.qty}</span>`);
+    });
+  };
+  const drawCart = () => {
+    const box = $('#cart');
+    box.hidden = !pick.cart.length;
+    if (!pick.cart.length) return;
+    const kcal = pick.cart.reduce((t, x) => t + x.food.kcal * x.qty, 0);
+    box.innerHTML = `
+      <div class="cart-chips">${pick.cart.map((x, i) => `<button class="cart-chip" data-i="${i}">${esc(x.food.item || x.food.name)}${x.qty > 1 ? ` ×${x.qty}` : ''} ${ic('x')}</button>`).join('')}</div>
+      <button class="btn primary" id="cart-ok">${pick.cart.length}品・${fmt(kcal)} kcal を追加</button>`;
+    box.querySelectorAll('.cart-chip').forEach((b) => {
+      b.onclick = () => {
+        const x = pick.cart[+b.dataset.i];
+        if (x.qty > 1) x.qty -= 1; else pick.cart.splice(+b.dataset.i, 1);
+        drawCart(); markCart();
+      };
+    });
+    $('#cart-ok').onclick = () => {
+      const dd = day(ui.date, true);
+      for (const { food, qty } of pick.cart) {
+        const base = { kcal: food.kcal, p: food.p, f: food.f, c: food.c };
+        dd.foods.push({
+          id: uid(), meal: pick.meal, name: food.name, unit: food.unit, g: food.g, base,
+          mode: 'qty', qty, grams: food.g ? food.g * qty : 100,
+          kcal: r0(base.kcal * qty), p: r1(base.p * qty), f: r1(base.f * qty), c: r1(base.c * qty),
+          key: food.key,
+        });
+        state.recent = [food.key, ...state.recent.filter((k) => k !== food.key)].slice(0, 30);
+      }
+      const n = pick.cart.length;
+      save(); closeSheet(); render();
+      toast(`${n}品を追加しました`);
+    };
   };
 
   $('#q').oninput = (e) => { pick.q = e.target.value.trim(); drawChips(); drawResults(); };

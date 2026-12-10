@@ -648,3 +648,13 @@ h3 .est { vertical-align: 3px; }
 .item-del { flex-shrink: 0; margin-right: -8px; }
 .toast-undo { margin-left: 12px; border: none; background: none; color: var(--accent); font-weight: 700; padding: 4px 0; }
 .item > div:first-child { flex: 1; min-width: 0; }
+
+/* まとめて追加のカゴ */
+.result.in-cart { background: var(--accent-weak); border-radius: 10px; }
+.cart-n { color: var(--accent); font-weight: 700; margin-right: 6px; }
+.cart-bar { flex-direction: column; align-items: stretch; gap: 8px; }
+.cart-bar[hidden] { display: none; }
+.cart-chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.cart-chip { flex-shrink: 0; display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 8px 0 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--chip); color: var(--text); font-size: 13px; white-space: nowrap; }
+.cart-chip .ic { width: 14px; height: 14px; color: var(--sub); }
+.cart-bar .btn { flex: none; }
