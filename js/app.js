@@ -261,127 +261,157 @@ function renderToday() {
     <div class="pfc-row">
       <span>${label}</span>
       <div class="bar"><div style="width:${Math.min(100, (val / goal) * 100)}%;background:${color}"></div></div>
-      <span class="num">${r0(val)} / ${r0(goal)}g</span>
+      <span class="num">${r0(val)}/${r0(goal)}g</span>
     </div>`;
 
-  const mealHtml = MEALS.map((m) => {
+  // 食事は2×2のタイル。中身は押すと下から出る
+  const tiles = MEALS.map((m) => {
     const items = d.foods.filter((f) => f.meal === m.key);
     const kcal = items.reduce((a, f) => a + f.kcal, 0);
-    return `
-      <div class="meal">
-        <div class="meal-head">
-          <div><span class="title">${m.label}</span>${items.length ? `<span class="kcal">${fmt(kcal)} kcal</span>` : ''}</div>
-          <button class="addbtn" data-add-food="${m.key}">＋ 追加</button>
-        </div>
-        <ul class="items">
-          ${items.map((f) => `
-            <li class="item" data-food="${f.id}">
-              <div><div class="name">${esc(f.name)}</div><div class="sub">${esc(qtyLabel(f))}・P${r1(f.p)} F${r1(f.f)} C${r1(f.c)}</div></div>
-              <div class="kcal">${fmt(f.kcal)}</div>
-            </li>`).join('')}
-        </ul>
-      </div>`;
+    if (!items.length) {
+      return `<button class="meal-tile empty-tile" data-meal="${m.key}"><span class="mt-label">${m.label}</span><span class="mt-add">＋ 追加</span></button>`;
+    }
+    const names = esc(items[0].name) + (items.length > 1 ? ` ほか${items.length - 1}品` : '');
+    return `<button class="meal-tile" data-meal="${m.key}"><span class="mt-label">${m.label}</span>
+      <span class="mt-kcal">${fmt(kcal)}<small>kcal</small></span><span class="mt-names">${names}</span></button>`;
   }).join('');
 
-  const exRows = [
-    ...workoutsOf(ui.date).map((w) => ({
-      name: w.type === 'strength' ? `${ic('dumbbell')} ${esc(w.title || '筋トレ')}` : `${ic('run')} ${esc(CARDIO.find((a) => a.key === w.act)?.name || w.act)}`,
-      sub: `${r0(w.min)}分`, kcal: w.kcal,
-    })),
-    ...d.exercises.map((e) => ({ name: `${ic('ball')} ${esc(e.name)}`, sub: e.min ? e.min + '分' : '直接入力', kcal: e.kcal })),
-  ];
-  const exHtml = (state.active ? `<li class="item go-fit"><div><div class="name">${ic('dumbbell')} 筋トレ中…</div><div class="sub">終了すると消費に入ります</div></div><div class="kcal">›</div></li>` : '') +
-    (exRows.length
-      ? exRows.map((e) => `
-        <li class="item go-fit">
-          <div><div class="name">${e.name}</div><div class="sub">${esc(e.sub)}</div></div>
-          <div class="kcal">−${fmt(e.kcal)}</div>
-        </li>`).join('')
-      : '<div class="empty">まだ記録がありません</div>');
+  const notices = [...s.t.warnings];
+  const low = lowIntakeDays(ui.date);
+  if (low >= 3) notices.push(`直近7日のうち${low}日、基礎代謝を下回っています`);
+  const exKcal = s.ex;
+  const fabMeal = mealByHour();
 
   $('#view-today').innerHTML = `
-    <div class="card">
+    <div class="card today-sum">
       <div class="summary">
         <div class="ring">
           <svg viewBox="0 0 120 120">
-            <circle cx="60" cy="60" r="54" fill="none" stroke="var(--chip)" stroke-width="11"/>
-            <circle cx="60" cy="60" r="54" fill="none" stroke="${over ? 'var(--warn)' : 'var(--accent)'}" stroke-width="11"
+            <circle cx="60" cy="60" r="54" fill="none" stroke="var(--chip)" stroke-width="12"/>
+            <circle cx="60" cy="60" r="54" fill="none" stroke="${over ? 'var(--warn)' : 'var(--accent)'}" stroke-width="12"
               stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - Math.min(ratio, 1))}"/>
           </svg>
           <div class="center">
             <div class="small">${over ? 'オーバー' : 'あと'}</div>
             <div class="big">${fmt(Math.abs(remain))}</div>
-            <div class="small">kcal</div>
           </div>
         </div>
         <div class="stats">
-          <div class="stat"><div class="label">摂取</div><div class="value">${fmt(s.intake)}<small>kcal</small></div></div>
-          <div class="stat"><div class="label">目標 ${infoBtn('target')}</div><div class="value">${fmt(s.t.intake)}<small>kcal</small></div></div>
-          <div class="stat"><div class="label">消費</div><div class="value">${fmt(s.burn)}<small>kcal</small></div></div>
-          <div class="stat"><div class="label">収支</div><div class="value ${s.balance > 0 ? 'pos' : 'neg'}">${s.balance > 0 ? '+' : '−'}${fmt(Math.abs(s.balance))}<small>kcal</small></div></div>
+          <div class="stat"><div class="label">摂取</div><div class="value">${fmt(s.intake)}</div></div>
+          <div class="stat"><div class="label">目標 ${infoBtn('target')}</div><div class="value">${fmt(s.t.intake)}</div></div>
+          <button class="stat stat-btn" id="burn-detail"><div class="label">消費 ›</div><div class="value">${fmt(s.burn)}</div></button>
+          <div class="stat"><div class="label">収支</div><div class="value ${s.balance > 0 ? 'pos' : 'neg'}">${s.balance > 0 ? '+' : '−'}${fmt(Math.abs(s.balance))}</div></div>
         </div>
       </div>
       <div class="pfc">
-        <div class="pfc-head">PFC（たんぱく質・脂質・炭水化物）${infoBtn('pfc')}</div>
-        ${pfcRow('たんぱく質', s.p, s.t.protein, 'var(--p)')}
-        ${pfcRow('脂質', s.f, s.t.fat, 'var(--f)')}
-        ${pfcRow('炭水化物', s.c, s.t.carb, 'var(--c)')}
-      </div>
-      <div class="breakdown">
-        消費の内訳: 基礎代謝 ${fmt(s.t.bmr)} × 活動 ${state.profile.activity} ＝ ${fmt(s.t.maintain)}
-        ／ 運動 ${fmt(s.ex)} ／ 歩数 ${fmt(s.st)} kcal
-      </div>
-      ${s.t.warnings.map((w) => `<div class="notice">${esc(w)}</div>`).join('')}
-      ${lowIntakeDays(ui.date) >= 3 ? `<div class="notice">直近7日のうち${lowIntakeDays(ui.date)}日、食べた量が基礎代謝（${fmt(s.t.bmr)}kcal）を下回っています。減らしすぎると代謝が下がって停滞・リバウンドしやすくなります。${infoBtn('adapt')}</div>` : ''}
-    </div>
-
-    <div class="card">
-      <div class="body-inputs">
-        <div class="field">
-          <label>体重</label>
-          <div class="inputwrap"><input type="number" inputmode="decimal" step="0.1" id="in-weight" value="${d.weight ?? ''}" placeholder="${r1(weightOn(ui.date))}"><span>kg</span></div>
-        </div>
-        <div class="field">
-          <label>歩数</label>
-          <div class="inputwrap"><input type="number" inputmode="numeric" step="1" id="in-steps" value="${d.steps ?? ''}" placeholder="0"><span>歩</span></div>
-        </div>
+        ${pfcRow(`P ${infoBtn('pfc')}`, s.p, s.t.protein, 'var(--p)')}
+        ${pfcRow('F', s.f, s.t.fat, 'var(--f)')}
+        ${pfcRow('C', s.c, s.t.carb, 'var(--c)')}
       </div>
     </div>
 
-    <div class="card">
-      <h2>食事</h2>
-      ${mealHtml}
+    ${notices.length ? `<button class="notice notice-line" id="notice-more"><span>${esc(notices[0])}${notices.length > 1 ? ` ほか${notices.length - 1}件` : ''}</span><span>›</span></button>` : ''}
+
+    <div class="meal-tiles">${tiles}</div>
+
+    <div class="card body-row">
+      <button id="row-ex"><span class="label">運動${state.active ? '（筋トレ中）' : ''}</span><span class="value ${exKcal ? 'neg' : ''}">${exKcal ? '−' + fmt(exKcal) : '—'}</span></button>
+      <button id="row-weight"><span class="label">体重</span><span class="value">${d.weight != null ? r1(d.weight) : `<span class="ph">${r1(weightOn(ui.date))}</span>`}<small>kg</small></span></button>
+      <button id="row-steps"><span class="label">歩数</span><span class="value">${d.steps != null ? fmt(d.steps) : '<span class="ph">0</span>'}</span></button>
     </div>
 
-    <div class="card">
-      <h2>運動 <button class="addbtn" id="add-ex">フィットネスで記録 ›</button></h2>
-      <ul class="items">${exHtml}</ul>
-    </div>
-
-    <div class="foot">食品・運動の数値は目安です</div>`;
+    <button class="fab" id="fab">${ic('plus')} ${MEALS.find((m) => m.key === fabMeal).label}を記録</button>`;
 
   const v = $('#view-today');
-  v.querySelectorAll('[data-add-food]').forEach((b) => { b.onclick = () => openFoodPicker(b.dataset.addFood); });
-  v.querySelectorAll('[data-food]').forEach((li) => { li.onclick = () => openFoodEdit(li.dataset.food); });
-  v.querySelectorAll('[data-ex]').forEach((li) => { li.onclick = () => openExerciseEdit(li.dataset.ex); });
-  $('#add-ex').onclick = () => setTab('fitness');
-  v.querySelectorAll('.go-fit').forEach((li) => { li.onclick = () => setTab('fitness'); });
+  v.querySelectorAll('[data-meal]').forEach((b) => {
+    b.onclick = () => (d.foods.some((f) => f.meal === b.dataset.meal) ? openMealSheet(b.dataset.meal) : openFoodPicker(b.dataset.meal));
+  });
+  $('#fab').onclick = () => openFoodPicker(fabMeal);
+  $('#row-ex').onclick = () => setTab('fitness');
+  $('#row-weight').onclick = () => openBodyInput('weight');
+  $('#row-steps').onclick = () => openBodyInput('steps');
+  $('#burn-detail').onclick = () => {
+    openSheet(`
+      <div class="sheet-title"><h3>消費の内訳</h3><button class="iconbtn" id="close">${ic('x')}</button></div>
+      <div class="list-row"><div>基礎代謝 × 活動（${state.profile.activity}）</div><b>${fmt(s.t.maintain)} kcal</b></div>
+      <div class="list-row"><div>運動</div><b>${fmt(s.ex)} kcal</b></div>
+      <div class="list-row"><div>歩数</div><b>${fmt(s.st)} kcal</b></div>
+      <div class="list-row"><div><b>合計</b></div><b>${fmt(s.burn)} kcal</b></div>
+      <div class="hint" style="margin-top:8px">基礎代謝は ${fmt(s.t.bmr)} kcal。${infoBtn('target')} 目標の決め方</div>`, { short: true });
+    $('#close').onclick = closeSheet;
+  };
+  if (notices.length) {
+    $('#notice-more').onclick = () => {
+      const full = [...s.t.warnings];
+      if (low >= 3) full.push(`直近7日のうち${low}日、食べた量が基礎代謝（${fmt(s.t.bmr)}kcal）を下回っています。減らしすぎると代謝が下がって停滞・リバウンドしやすくなります。`);
+      openSheet(`
+        <div class="sheet-title"><h3>お知らせ</h3><button class="iconbtn" id="close">${ic('x')}</button></div>
+        ${full.map((w) => `<div class="notice">${esc(w)}</div>`).join('')}
+        ${low >= 3 ? `<button class="linkbtn" data-info="adapt" style="margin-top:8px">減らしすぎると代謝が落ちる、とは？ ›</button>` : ''}`, { short: true });
+      $('#close').onclick = closeSheet;
+    };
+  }
+}
 
-  $('#in-weight').onchange = (e) => {
-    const w = num(e.target.value);
+// 時間帯に合う食事（右下のボタン用）
+function mealByHour() {
+  const h = new Date().getHours();
+  if (h >= 4 && h < 10) return 'breakfast';
+  if (h >= 10 && h < 15) return 'lunch';
+  if (h >= 15 && h < 17) return 'snack';
+  if (h >= 17 && h < 23) return 'dinner';
+  return 'snack';
+}
+
+// 食事タイルを押したとき：中身と追加
+function openMealSheet(mealKey) {
+  const m = MEALS.find((x) => x.key === mealKey);
+  const items = day(ui.date).foods.filter((f) => f.meal === mealKey);
+  const kcal = items.reduce((a, f) => a + f.kcal, 0);
+  openSheet(`
+    <div class="sheet-title"><h3>${m.label} <span class="meta">${fmt(kcal)} kcal</span></h3><button class="iconbtn" id="close">${ic('x')}</button></div>
+    <ul class="items">
+      ${items.map((f) => `
+        <li class="item" data-food="${f.id}">
+          <div><div class="name">${esc(f.name)}</div><div class="sub">${esc(qtyLabel(f))}・P${r1(f.p)} F${r1(f.f)} C${r1(f.c)}</div></div>
+          <div class="kcal">${fmt(f.kcal)}</div>
+        </li>`).join('')}
+    </ul>
+    <div class="btnrow"><button class="btn primary" id="meal-add">${ic('plus')} ${m.label}に追加</button></div>`, { short: true });
+  $('#close').onclick = closeSheet;
+  $('#meal-add').onclick = () => openFoodPicker(mealKey);
+  document.querySelectorAll('#sheet-body [data-food]').forEach((li) => { li.onclick = () => openFoodEdit(li.dataset.food); });
+}
+
+// 体重・歩数の入力
+function openBodyInput(kind) {
+  const d = day(ui.date);
+  const isW = kind === 'weight';
+  const cur = isW ? d.weight : d.steps;
+  openSheet(`
+    <div class="sheet-title"><h3>${isW ? '体重' : '歩数'}</h3><button class="iconbtn" id="close">${ic('x')}</button></div>
+    <div class="amount">
+      <input type="number" inputmode="${isW ? 'decimal' : 'numeric'}" step="${isW ? 0.1 : 1}" id="bi-val" value="${cur ?? ''}" placeholder="${isW ? r1(weightOn(ui.date)) : '0'}">
+      <span class="unit">${isW ? 'kg' : '歩'}</span>
+    </div>
+    ${isW ? '<div class="hint" style="text-align:center">朝、トイレのあとに測るのがおすすめです</div>' : '<div class="hint" style="text-align:center">スマホやウォッチの歩数を入れてください</div>'}
+    <div class="btnrow">
+      ${cur != null ? '<button class="btn ghost" id="bi-clear">消す</button>' : ''}
+      <button class="btn primary" id="bi-ok">保存</button>
+    </div>`, { short: true });
+  const inp = $('#bi-val');
+  setTimeout(() => inp.focus(), 50);
+  const store = (val) => {
     const dd = day(ui.date, true);
-    dd.weight = w && w > 20 && w < 400 ? r1(w) : null;
+    if (isW) dd.weight = val && val > 20 && val < 400 ? r1(val) : null;
+    else dd.steps = val && val > 0 ? r0(val) : null;
     cleanupDay(ui.date);
-    save(); render();
-    if (dd.weight) toast('体重を記録しました');
+    save(); closeSheet(); render();
   };
-  $('#in-steps').onchange = (e) => {
-    const n = num(e.target.value);
-    const dd = day(ui.date, true);
-    dd.steps = n && n > 0 ? r0(n) : null;
-    cleanupDay(ui.date);
-    save(); render();
-  };
+  $('#close').onclick = closeSheet;
+  $('#bi-ok').onclick = () => { store(num(inp.value)); if (isW && num(inp.value)) toast('体重を記録しました'); };
+  inp.onkeydown = (e) => { if (e.key === 'Enter') $('#bi-ok').click(); };
+  if (cur != null) $('#bi-clear').onclick = () => store(null);
 }
 
 function qtyLabel(f) {
