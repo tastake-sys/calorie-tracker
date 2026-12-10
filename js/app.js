@@ -270,16 +270,16 @@ function renderToday() {
 
   const exRows = [
     ...workoutsOf(ui.date).map((w) => ({
-      name: w.type === 'strength' ? `💪 ${w.title || '筋トレ'}` : `🏃 ${CARDIO.find((a) => a.key === w.act)?.name || w.act}`,
+      name: w.type === 'strength' ? `${ic('dumbbell')} ${esc(w.title || '筋トレ')}` : `${ic('run')} ${esc(CARDIO.find((a) => a.key === w.act)?.name || w.act)}`,
       sub: `${r0(w.min)}分`, kcal: w.kcal,
     })),
-    ...d.exercises.map((e) => ({ name: `⚽ ${e.name}`, sub: e.min ? e.min + '分' : '直接入力', kcal: e.kcal })),
+    ...d.exercises.map((e) => ({ name: `${ic('ball')} ${esc(e.name)}`, sub: e.min ? e.min + '分' : '直接入力', kcal: e.kcal })),
   ];
-  const exHtml = (state.active ? `<li class="item go-fit"><div><div class="name">💪 筋トレ中…</div><div class="sub">終了すると消費に入ります</div></div><div class="kcal">›</div></li>` : '') +
+  const exHtml = (state.active ? `<li class="item go-fit"><div><div class="name">${ic('dumbbell')} 筋トレ中…</div><div class="sub">終了すると消費に入ります</div></div><div class="kcal">›</div></li>` : '') +
     (exRows.length
       ? exRows.map((e) => `
         <li class="item go-fit">
-          <div><div class="name">${esc(e.name)}</div><div class="sub">${esc(e.sub)}</div></div>
+          <div><div class="name">${e.name}</div><div class="sub">${esc(e.sub)}</div></div>
           <div class="kcal">−${fmt(e.kcal)}</div>
         </li>`).join('')
       : '<div class="empty">まだ記録がありません</div>');
@@ -401,7 +401,7 @@ async function appVersion() {
 }
 function openFeedback() {
   openSheet(`
-    <div class="sheet-title"><h3>ご意見・ご要望</h3><button class="iconbtn" id="close">✕</button></div>
+    <div class="sheet-title"><h3>ご意見・ご要望</h3><button class="iconbtn" id="close">${ic('x')}</button></div>
     <div class="form">
       <div><label>どの画面について</label><select id="fb-screen">${FEEDBACK_SCREENS.map((s) => `<option>${s}</option>`).join('')}</select></div>
       <div><label>内容</label><textarea id="fb-text" maxlength="2000" placeholder="例: 筋トレの記録で、前回の重さをもっと見やすくしてほしい"></textarea></div>
@@ -556,7 +556,7 @@ function openAmount({ food, meal, entry }) {
   openSheet(`
     <div class="sheet-title">
       <h3>${esc(name)}</h3>
-      <button class="iconbtn" id="close">✕</button>
+      <button class="iconbtn" id="close">${ic('x')}</button>
     </div>
     ${g ? `<div class="seg" id="mode"><button data-m="qty">${esc(unit)}単位</button><button data-m="g">グラム</button></div>` : `<div class="hint">1単位 = ${esc(unit)}</div>`}
     <div class="amount">
@@ -653,7 +653,7 @@ function openFoodEdit(id) {
 /* ---------- 手入力 ---------- */
 function openManualFood(meal, presetName = '') {
   openSheet(`
-    <div class="sheet-title"><h3>手入力</h3><button class="iconbtn" id="close">✕</button></div>
+    <div class="sheet-title"><h3>手入力</h3><button class="iconbtn" id="close">${ic('x')}</button></div>
     <div class="form">
       <div><label>食品名</label><input type="text" id="m-name" value="${esc(presetName)}" placeholder="例: 会社の近くの定食"></div>
       <div class="row2">
@@ -695,7 +695,7 @@ function openManualFood(meal, presetName = '') {
 /* ---------- 運動 ---------- */
 function openExercisePicker() {
   openSheet(`
-    <div class="sheet-title"><h3>運動を追加</h3><button class="iconbtn" id="close">✕</button></div>
+    <div class="sheet-title"><h3>運動を追加</h3><button class="iconbtn" id="close">${ic('x')}</button></div>
     <input class="search" id="q" type="search" placeholder="運動を検索" autocomplete="off">
     <div class="results" id="results" style="margin-top:8px"></div>
     <button class="btn ghost block" id="custom" style="margin-top:10px">消費カロリーを直接入力</button>`);
@@ -726,7 +726,7 @@ function openExerciseAmount({ ex, entry }) {
   const w = weightOn(ui.date);
 
   openSheet(`
-    <div class="sheet-title"><h3>${esc(name)}</h3><button class="iconbtn" id="close">✕</button></div>
+    <div class="sheet-title"><h3>${esc(name)}</h3><button class="iconbtn" id="close">${ic('x')}</button></div>
     <div class="wp-top">
       <button class="wp-pm" id="minus" aria-label="5分 減らす">−5</button>
       <label class="wp-val"><input type="number" inputmode="numeric" id="amt"><span>分</span></label>
@@ -763,7 +763,7 @@ function openExerciseAmount({ ex, entry }) {
 
 function openExerciseCustom(entry) {
   openSheet(`
-    <div class="sheet-title"><h3>消費カロリーを直接入力</h3><button class="iconbtn" id="close">✕</button></div>
+    <div class="sheet-title"><h3>消費カロリーを直接入力</h3><button class="iconbtn" id="close">${ic('x')}</button></div>
     <div class="form">
       <div><label>内容</label><input type="text" id="c-name" value="${esc(entry ? entry.name : '')}" placeholder="例: ジムのマシン"></div>
       <div><label>消費カロリー (kcal)</label><input type="number" inputmode="numeric" id="c-kcal" value="${entry ? entry.kcal : ''}"></div>
@@ -986,7 +986,7 @@ function renderOnboarding() {
   $('#view-settings').innerHTML = `
     <div class="card">
       <div class="welcome">
-        <div style="font-size:40px">🥗</div>
+        <div class="welcome-ic">${ic('bowl')}</div>
         <h2>カロリー管理へようこそ</h2>
         <p>消費カロリーと目標を計算するために、まずプロフィールを入れてください。データはこの端末の中だけに保存されます。</p>
       </div>

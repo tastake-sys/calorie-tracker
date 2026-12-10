@@ -120,7 +120,7 @@ function openRoutineList() {
   const rs = state.routines || [];
   const cur = curRoutine();
   openSheet(`
-    <div class="sheet-title"><h3>ルーティン</h3><button class="iconbtn" id="close">✕</button></div>
+    <div class="sheet-title"><h3>ルーティン</h3><button class="iconbtn" id="close">${ic('x')}</button></div>
     ${rs.map((r) => `<div class="result" data-rid="${r.id}"><div><div class="name">${esc(r.name)}${cur && cur.id === r.id ? '<span class="tag">使用中</span>' : ''}</div>
       <div class="sub">${MODE_LABEL[r.mode]}・${r.days.map((d) => esc(d.name)).join('／')}</div></div><div class="kcal">›</div></div>`).join('')}
     <button class="btn primary block" id="rt-new" style="margin-top:14px">新しく作る</button>`, { short: true });
@@ -137,7 +137,7 @@ const DEFAULT_DOWS = { 1: [[1, 3, 5]], 2: [[1], [4]], 3: [[1], [3], [5]], 4: [[1
 function openNewRoutine() {
   const f = { split: 'ppl', mode: 'order' };
   openSheet(`
-    <div class="sheet-title"><h3>ルーティンを作る</h3><button class="iconbtn" id="close">✕</button></div>
+    <div class="sheet-title"><h3>ルーティンを作る</h3><button class="iconbtn" id="close">${ic('x')}</button></div>
     <div class="steps"><span class="on">1 分割を選ぶ</span><span>2 種目を直す</span><span>3 保存</span></div>
     <div class="form">
       <div><label>分割の仕方</label><div id="nr-split"></div></div>
@@ -192,7 +192,7 @@ function drawRoutineEditor(keepScroll = false) {
   const di = rtDraft.day;
   const d = r.days[di];
   openSheet(`
-    <div class="sheet-title"><h3>${rtDraft.isNew ? 'ルーティンを作る' : 'ルーティンを編集'}</h3><button class="iconbtn" id="close">✕</button></div>
+    <div class="sheet-title"><h3>${rtDraft.isNew ? 'ルーティンを作る' : 'ルーティンを編集'}</h3><button class="iconbtn" id="close">${ic('x')}</button></div>
     ${rtDraft.isNew ? '<div class="steps"><span>1 分割を選ぶ</span><span class="on">2 種目を直す</span><span>3 保存</span></div>' : ''}
     <div class="form">
       <div class="row2">
@@ -209,7 +209,7 @@ function drawRoutineEditor(keepScroll = false) {
       <div class="rt-dayhead">
         <input class="title-input" id="re-dname" value="${esc(d.name)}" placeholder="日の名前">
         ${r.days.length > 1 ? `<button class="iconbtn" id="re-dleft" ${di === 0 ? 'disabled' : ''} aria-label="前へ">←</button><button class="iconbtn" id="re-dright" ${di === r.days.length - 1 ? 'disabled' : ''} aria-label="後ろへ">→</button>` : ''}
-        <button class="iconbtn" id="re-ddel" aria-label="この日を削除">🗑</button>
+        <button class="iconbtn" id="re-ddel" aria-label="この日を削除">${ic('trash')}</button>
       </div>
       ${week ? `<div class="dow">${DOW.map((w, k) => `<button class="chip ${(d.dows || []).includes(k) ? 'active' : ''}" data-dow="${k}">${w}</button>`).join('')}</div>` : ''}
       <div class="rt-exlist">
@@ -220,8 +220,8 @@ function drawRoutineEditor(keepScroll = false) {
           <div class="rt-exname">
             ${d.exs.length > 1 ? '<span class="drag" aria-label="ドラッグで並べ替え">≡</span>' : ''}
             <button class="rt-extoggle" data-open="${ei}"><span>${esc(e.ex)}</span><small>${exSummary(e)}</small></button>
-            <button class="swapbtn" data-exswap="${ei}" aria-label="別の種目に入れ替え">⇄ 入替</button>
-            <button class="iconbtn" data-exdel="${ei}" aria-label="種目を外す">✕</button>
+            <button class="swapbtn" data-exswap="${ei}" aria-label="別の種目に入れ替え">${ic('swap')} 入替</button>
+            <button class="iconbtn" data-exdel="${ei}" aria-label="種目を外す">${ic('x')}</button>
           </div>
           ${open ? `<div class="rt-exctl">
             <span class="lbl">セット</span>
@@ -235,7 +235,7 @@ function drawRoutineEditor(keepScroll = false) {
       </div>
       <button class="btn add-ex block" id="re-addex">＋ 種目を追加<small>部位・器具から選べます</small></button>
     </div>` : '<div class="empty">「＋ 日」で日を作ってください</div>'}
-    <div class="hint">種目名を押すと、セット数・目標回数・重さの上げ幅を変えられます。≡ をつかむと並べ替え、「⇄ 入替」で別の種目に入れ替えられます。</div>
+    <div class="hint">種目名を押すと、セット数・目標回数・重さの上げ幅を変えられます。≡ をつかむと並べ替え、「入替」で別の種目に入れ替えられます。</div>
     <div class="btnrow">
       ${rtDraft.isNew ? '<button class="btn ghost" id="re-cancel">やめる</button>' : '<button class="btn danger" id="re-del">削除</button>'}
       <button class="btn primary" id="re-save">${rtDraft.isNew ? '保存して完成' : '保存'}</button>

@@ -197,7 +197,7 @@ function openHelp(key) {
   const h = HELP[key]?.();
   if (!h) return;
   openSheet(`
-    <div class="sheet-title"><h3>${h.title}</h3><button class="iconbtn" id="close">✕</button></div>
+    <div class="sheet-title"><h3>${h.title}</h3><button class="iconbtn" id="close">${ic('x')}</button></div>
     <div class="help">${h.html}</div>`, { short: true });
   $('#close').onclick = closeSheet;
 }

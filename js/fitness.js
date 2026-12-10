@@ -150,7 +150,7 @@ function openStartSheet() {
   const dayRow = (d) => `<div class="result" data-rday="${d.id}"><div><div class="name">${esc(d.name)}</div>
     <div class="sub">${d.exs.length ? d.exs.map((e) => esc(e.ex)).join('・') : '種目なし'}</div></div><div class="kcal">›</div></div>`;
   openSheet(`
-    <div class="sheet-title"><h3>筋トレを開始</h3><button class="iconbtn" id="close">✕</button></div>
+    <div class="sheet-title"><h3>筋トレを開始</h3><button class="iconbtn" id="close">${ic('x')}</button></div>
     ${ui.date !== todayStr() ? `<div class="hint" style="margin-bottom:8px">${dateLabel(ui.date)}の記録として入れます（時間は終了時に入力）</div>` : ''}
     ${r ? `
       ${nd ? `<button class="btn primary block start-next" data-rday="${nd.id}"><span>${esc(nd.name)}を始める</span><small>${esc(r.name)}・${r.mode === 'week' ? '今日の曜日の日' : '次の日'}</small></button>`
@@ -253,14 +253,14 @@ function renderFitness() {
     ...wos.map((w) => {
       if (w.type === 'strength') {
         const sets = w.items.reduce((a, it) => a + it.sets.length, 0);
-        return `<li class="item" data-wo="${w.id}"><div><div class="name">💪 ${esc(w.title || '筋トレ')}</div>
+        return `<li class="item" data-wo="${w.id}"><div><div class="name">${ic('dumbbell')} ${esc(w.title || '筋トレ')}</div>
           <div class="sub">${r0(w.min)}分・${w.items.length}種目 ${sets}セット・${esc(w.items.map((i) => i.ex).slice(0, 3).join('、'))}${w.items.length > 3 ? '…' : ''}</div></div><div class="kcal">−${fmt(w.kcal)}</div></li>`;
       }
       const act = CARDIO.find((a) => a.key === w.act);
-      return `<li class="item" data-wo="${w.id}"><div><div class="name">🏃 ${esc(act ? act.name : w.act)}</div>
+      return `<li class="item" data-wo="${w.id}"><div><div class="name">${ic('run')} ${esc(act ? act.name : w.act)}</div>
         <div class="sub">${r0(w.min)}分${w.km ? `・${w.km}km` : ''}${w.watts ? `・${w.watts}W` : ''}${w.hr ? `・心拍${w.hr}` : ''}</div></div><div class="kcal">−${fmt(w.kcal)}</div></li>`;
     }),
-    ...others.map((e) => `<li class="item" data-ex="${e.id}"><div><div class="name">⚽ ${esc(e.name)}</div><div class="sub">${e.min ? e.min + '分' : '直接入力'}</div></div><div class="kcal">−${fmt(e.kcal)}</div></li>`),
+    ...others.map((e) => `<li class="item" data-ex="${e.id}"><div><div class="name">${ic('ball')} ${esc(e.name)}</div><div class="sub">${e.min ? e.min + '分' : '直接入力'}</div></div><div class="kcal">−${fmt(e.kcal)}</div></li>`),
   ].join('');
 
   $('#view-fitness').innerHTML = `
@@ -273,9 +273,9 @@ function renderFitness() {
         <div class="stat"><div class="label">その他</div><div class="value" style="font-size:15px">${fmt(ot)}</div></div>
       </div>
       <div class="fit-actions">
-        <button class="btn primary" id="fit-strength">💪 ${state.active ? '筋トレ中' : '筋トレを開始'}</button>
-        <button class="btn ghost" id="fit-cardio">🏃 有酸素</button>
-        <button class="btn ghost" id="fit-other">⚽ その他</button>
+        <button class="btn primary" id="fit-strength">${ic('dumbbell')} ${state.active ? '筋トレ中' : '筋トレを開始'}</button>
+        <button class="btn ghost" id="fit-cardio">${ic('run')} 有酸素</button>
+        <button class="btn ghost" id="fit-other">${ic('ball')} その他</button>
       </div>
     </div>
     <div class="card">
@@ -336,8 +336,8 @@ function exCardHtml(it, i) {
       <div class="ex-head">
         ${state.active.items.length > 1 ? '<span class="drag" aria-label="ドラッグで並べ替え">≡</span>' : ''}
         <button class="ex-name" data-hist="${esc(it.ex)}">${esc(it.ex)} <span>›</span></button>
-        <button class="swapbtn" data-swap="${i}" aria-label="別の種目に入れ替え">⇄ 入替</button>
-        <button class="iconbtn" data-rmex="${i}" aria-label="種目を削除">✕</button>
+        <button class="swapbtn" data-swap="${i}" aria-label="別の種目に入れ替え">${ic('swap')} 入替</button>
+        <button class="iconbtn" data-rmex="${i}" aria-label="種目を削除">${ic('x')}</button>
       </div>
       ${it.startHint && !it.sets.some((s) => s.done) ? `<div class="hint" style="margin:0 0 6px">初めての種目なので、軽めの目安の重さを入れています。合わなければ直してください。</div>` : ''}
       ${pl && pl.rmax ? `<div class="target">目標 ${it.sets.length}セット × ${pl.rmin && pl.rmin !== pl.rmax ? `${pl.rmin}〜` : ''}${pl.rmax}${unit}</div>` : ''}
@@ -353,7 +353,7 @@ function exCardHtml(it, i) {
           <span class="no">${j + 1}</span>
           <input type="text" readonly class="wpick" data-w="${i}:${j}" value="${s.w ?? ''}" placeholder="${ps?.w ?? (info.kind === 'w' ? '' : '0')}">
           <input type="number" inputmode="numeric" data-r="${i}:${j}" value="${s.r ?? ''}" placeholder="${ps?.r ?? ''}">
-          <button class="check" data-done="${i}:${j}" aria-label="セット完了">✓</button>
+          <button class="check" data-done="${i}:${j}" aria-label="セット完了">${ic('check')}</button>
         </div>`;
       }).join('')}
       <div class="ex-foot">
@@ -427,7 +427,7 @@ function openWeightPicker(i, j, ph) {
   for (let x = 0; x <= max + 1e-9; x += step) vals.push(Math.round(x * 10) / 10);
   const note = sideNote(it.ex);
   openSheet(`
-    <div class="sheet-title"><h3>${esc(it.ex)}・${j + 1}セット目</h3><button class="iconbtn" id="close">✕</button></div>
+    <div class="sheet-title"><h3>${esc(it.ex)}・${j + 1}セット目</h3><button class="iconbtn" id="close">${ic('x')}</button></div>
     <div class="wp-top">
       <button class="wp-pm" id="wp-minus" aria-label="${step}kg 下げる">−${step}</button>
       <label class="wp-val"><input id="wp-in" type="number" inputmode="decimal" step="${step}" value="${cur}"><span>${info.kind === 'bw' ? '加重kg' : 'kg'}${sd.w ? `<br>（${sd.w}）` : ''}</span></label>
@@ -614,7 +614,7 @@ function openStrengthPicker(ctx = null) {
   const pick = { q: '', part: ctx.part && STRENGTH_PARTS.includes(ctx.part) ? ctx.part : Object.keys(counts).length ? 'よく使う' : '胸', eq: 'すべて' };
 
   openSheet(`
-    <div class="sheet-title">${ctx.back ? '<button class="linkbtn" id="pk-back">‹ 戻る</button>' : ''}<h3>${esc(ctx.title || '種目を追加')}</h3>${ctx.back ? '' : '<button class="iconbtn" id="pk-close">✕</button>'}</div>
+    <div class="sheet-title">${ctx.back ? '<button class="linkbtn" id="pk-back">‹ 戻る</button>' : ''}<h3>${esc(ctx.title || '種目を追加')}</h3>${ctx.back ? '' : '<button class="iconbtn" id="pk-close">' + ic('x') + '</button>'}</div>
     <input class="search" id="q" type="search" placeholder="種目名で検索" autocomplete="off">
     <div class="chips" id="chips"></div>
     <div class="chips eqchips" id="eqchips"></div>
@@ -662,7 +662,7 @@ function openStrengthPicker(ctx = null) {
 
 function openCustomExercise(ctx) {
   openSheet(`
-    <div class="sheet-title"><h3>新しい種目</h3><button class="iconbtn" id="close">✕</button></div>
+    <div class="sheet-title"><h3>新しい種目</h3><button class="iconbtn" id="close">${ic('x')}</button></div>
     <div class="form">
       <div><label>種目名</label><input type="text" id="c-name" placeholder="例: スミスマシンスクワット"></div>
       <div class="row2">
@@ -692,7 +692,7 @@ function openFinishSheet() {
   const f = { min: a.manual ? null : Math.max(1, Math.round(elapsedMin())), intensity: a.intensity || 'normal', hr: a.hr };
 
   openSheet(`
-    <div class="sheet-title"><h3>筋トレを記録</h3><button class="iconbtn" id="close">✕</button></div>
+    <div class="sheet-title"><h3>筋トレを記録</h3><button class="iconbtn" id="close">${ic('x')}</button></div>
     <div class="form">
       <div class="row2">
         <div><label>時間（分）</label><input type="number" inputmode="numeric" id="f-min" value="${f.min ?? ''}" placeholder="例: 60"></div>
@@ -740,7 +740,7 @@ function openWorkoutEdit(id) {
   if (w.type === 'cardio') { openCardioForm(w.act, w); return; }
   const f = { min: w.min, intensity: w.intensity, hr: w.hr };
   openSheet(`
-    <div class="sheet-title"><h3>${esc(w.title || '筋トレ')}</h3><button class="iconbtn" id="close">✕</button></div>
+    <div class="sheet-title"><h3>${esc(w.title || '筋トレ')}</h3><button class="iconbtn" id="close">${ic('x')}</button></div>
     <div class="done-list">${w.items.map((it) => `<div><b>${esc(it.ex)}</b><span>${it.sets.map((s) => setLabel(s, exInfo(it.ex).kind)).join(', ')}</span></div>`).join('')}</div>
     <div class="form" style="margin-top:12px">
       <div class="row2">
@@ -872,7 +872,7 @@ function openCalDay(date) {
   const s = d?.foods.length ? summary(date) : null;
   const wos = d?.workouts || [];
   openSheet(`
-    <div class="sheet-title"><h3>${dateLabel(date)}</h3><button class="iconbtn" id="close">✕</button></div>
+    <div class="sheet-title"><h3>${dateLabel(date)}</h3><button class="iconbtn" id="close">${ic('x')}</button></div>
     ${s ? `<div class="nutri" style="grid-template-columns:repeat(3,1fr)">
       <div><div class="l">食べた量</div><div class="v">${fmt(s.intake)}</div></div>
       <div><div class="l">使った量</div><div class="v">${fmt(s.burn)}</div></div>
@@ -880,8 +880,8 @@ function openCalDay(date) {
       : '<div class="hint">この日は食事の記録がありません</div>'}
     ${total ? `<div class="day-parts">${pieSvg(ps, 96, 0.55)}<div>${ps.map(([p, n]) => `<div class="dp-row"><i style="background:${PART_COLOR[p] || PART_COLOR.その他}"></i>${p}<b>${n}セット</b><small>${Math.round((n / total) * 100)}%</small></div>`).join('')}</div></div>` : ''}
     ${wos.length ? `<div class="done-list" style="margin-top:10px">${wos.map((w) => w.type === 'strength'
-      ? `<div><b>💪 ${esc(w.title || '筋トレ')}</b><span>${w.items.map((it) => `${esc(it.ex)} ${it.sets.length}セット`).join('、')}</span></div>`
-      : `<div><b>🏃 ${esc(CARDIO.find((a) => a.key === w.act)?.name || w.act)}</b><span>${r0(w.min)}分</span></div>`).join('')}</div>` : ''}
+      ? `<div><b>${ic('dumbbell')} ${esc(w.title || '筋トレ')}</b><span>${w.items.map((it) => `${esc(it.ex)} ${it.sets.length}セット`).join('、')}</span></div>`
+      : `<div><b>${ic('run')} ${esc(CARDIO.find((a) => a.key === w.act)?.name || w.act)}</b><span>${r0(w.min)}分</span></div>`).join('')}</div>` : ''}
     <div class="btnrow">
       <button class="btn ghost" id="cd-food">食事を見る</button>
       <button class="btn ghost" id="cd-fit">運動を見る</button>
@@ -1005,7 +1005,7 @@ function openExHistory(name) {
   }
   const best = pts.length ? Math.max(...pts.map((p) => p.v)) : null;
   openSheet(`
-    <div class="sheet-title"><h3>${esc(name)}</h3><button class="iconbtn" id="close">✕</button></div>
+    <div class="sheet-title"><h3>${esc(name)}</h3><button class="iconbtn" id="close">${ic('x')}</button></div>
     ${best ? `<div class="hint">${label}の自己ベスト: <b>${r1(best)}</b></div>` : ''}
     ${chart || `<div class="empty">${hist.length ? '2回以上記録するとグラフが出ます' : 'まだ記録がありません'}</div>`}
     <div class="done-list" style="margin-top:10px">${hist.slice().reverse().slice(0, 30).map((h) => `<div><b>${h.date.slice(5).replace('-', '/')}</b><span>${h.sets.map((s) => setLabel(s, info.kind)).join(', ')}</span></div>`).join('')}</div>
@@ -1019,7 +1019,7 @@ function openCardioPicker() {
   for (const d of Object.values(state.days)) for (const w of d.workouts || []) if (w.type === 'cardio') counts[w.act] = (counts[w.act] || 0) + 1;
   const list = [...CARDIO].sort((a, b) => (counts[b.key] || 0) - (counts[a.key] || 0));
   openSheet(`
-    <div class="sheet-title"><h3>有酸素運動</h3><button class="iconbtn" id="close">✕</button></div>
+    <div class="sheet-title"><h3>有酸素運動</h3><button class="iconbtn" id="close">${ic('x')}</button></div>
     <div class="results">${list.map((a) => `
       <div class="result" data-act="${a.key}"><div><div class="name">${esc(a.name)}</div>
       <div class="sub">${a.mode === 'walk' || a.mode === 'run' ? '距離から計算できます' : a.mode ? 'ワット数から計算できます' : `${a.mets}METs`}${counts[a.key] ? `・${counts[a.key]}回` : ''}</div></div><div class="kcal">›</div></div>`).join('')}</div>`);
@@ -1034,7 +1034,7 @@ function openCardioForm(actKey, entry) {
   const dist = act.mode === 'walk' || act.mode === 'run';
   const power = act.mode === 'bike' || act.mode === 'row';
   openSheet(`
-    <div class="sheet-title"><h3>${esc(act.name)}</h3><button class="iconbtn" id="close">✕</button></div>
+    <div class="sheet-title"><h3>${esc(act.name)}</h3><button class="iconbtn" id="close">${ic('x')}</button></div>
     <div class="form">
       <div class="row2">
         <div><label>時間（分）</label><input type="number" inputmode="numeric" id="c-min" value="${e.min ?? ''}"></div>

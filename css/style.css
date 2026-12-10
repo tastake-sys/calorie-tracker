@@ -525,3 +525,10 @@ main { padding: 0 12px; }
 .swapbtn { flex-shrink: 0; height: 30px; padding: 0 10px; border-radius: 15px; border: 1px solid var(--line); background: var(--card); color: var(--accent); font-size: 13px; font-weight: 700; }
 .btn.add-ex { height: auto; min-height: 56px; margin-top: 10px; margin-bottom: 8px; display: flex; flex-direction: column; align-items: center; gap: 2px; border: 2px dashed var(--accent); background: transparent; color: var(--accent); padding: 12px; }
 .btn.add-ex small { font-size: 11px; font-weight: 500; color: var(--sub); }
+
+/* 線画アイコン */
+.ic { width: 1.15em; height: 1.15em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: -0.2em; flex-shrink: 0; }
+.iconbtn .ic { width: 20px; height: 20px; vertical-align: middle; }
+.set-row .check .ic { width: 20px; height: 20px; stroke-width: 2.4; }
+.welcome-ic { color: var(--accent); }
+.welcome-ic .ic { width: 52px; height: 52px; stroke-width: 1.6; }
