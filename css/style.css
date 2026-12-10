@@ -502,3 +502,20 @@ main { padding: 0 12px; }
 .chart .gl { fill: none; stroke-width: 2; }
 .chart .gl.a { stroke: var(--accent); } .chart .gd.a { fill: var(--accent); }
 .chart .gl.b { stroke: #6366f1; stroke-dasharray: 4 3; } .chart .gd.b { fill: #6366f1; }
+
+/* 重さを選ぶシート */
+.set-row input.wpick { cursor: pointer; caret-color: transparent; }
+.wp-top { display: grid; grid-template-columns: 72px 1fr 72px; gap: 10px; align-items: center; margin: 4px 0 10px; }
+.wp-pm { height: 56px; border-radius: 14px; border: 1px solid var(--line); background: var(--card, #fff); font-size: 18px; font-weight: 700; color: var(--accent); }
+.wp-pm:active { background: var(--accent-weak); }
+.wp-val { display: flex; align-items: baseline; justify-content: center; gap: 4px; }
+.wp-val input { width: 110px; text-align: center; font-size: 34px; font-weight: 800; border: none; border-bottom: 2px solid var(--accent); background: transparent; color: inherit; padding: 2px 0; }
+.wp-val input:focus { outline: none; }
+.wp-val span { color: var(--sub); font-size: 14px; }
+.wp-wheel-wrap { position: relative; height: 220px; margin: 4px 0 8px; }
+.wp-wheel { height: 220px; overflow-y: auto; scroll-snap-type: y mandatory; -webkit-overflow-scrolling: touch; scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent); mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent); }
+.wp-wheel::-webkit-scrollbar { display: none; }
+.wp-item { height: 44px; line-height: 44px; text-align: center; font-size: 20px; color: var(--sub); scroll-snap-align: center; }
+.wp-item.on { color: var(--text, inherit); font-weight: 800; font-size: 24px; }
+.wp-band { position: absolute; left: 0; right: 0; top: 88px; height: 44px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); pointer-events: none; }

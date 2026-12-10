@@ -349,7 +349,7 @@ function exCardHtml(it, i) {
         const ps = prev?.sets[j] || prev?.sets[prev.sets.length - 1];
         return `<div class="set-row ${s.done ? 'done' : ''}">
           <span class="no">${j + 1}</span>
-          <input type="number" inputmode="decimal" step="0.5" data-w="${i}:${j}" value="${s.w ?? ''}" placeholder="${ps?.w ?? (info.kind === 'w' ? '' : '0')}">
+          <input type="text" readonly class="wpick" data-w="${i}:${j}" value="${s.w ?? ''}" placeholder="${ps?.w ?? (info.kind === 'w' ? '' : '0')}">
           <input type="number" inputmode="numeric" data-r="${i}:${j}" value="${s.r ?? ''}" placeholder="${ps?.r ?? ''}">
           <button class="check" data-done="${i}:${j}" aria-label="セット完了">✓</button>
         </div>`;
@@ -361,13 +361,72 @@ function exCardHtml(it, i) {
     </div>`;
 }
 
+/* ---------- 重さを選ぶ（− ／ ＋ とダイヤル） ---------- */
+function weightStep(ex) { return exInfo(ex).eq === 'ダンベル' ? 1 : 2.5; }
+function openWeightPicker(i, j, ph) {
+  const it = state.active.items[i];
+  const s = it.sets[j];
+  const info = exInfo(it.ex);
+  const step = weightStep(it.ex);
+  let cur = s.w ?? num(ph) ?? 0;
+  const max = Math.max(step === 1 ? 60 : 200, Math.ceil((cur + step * 20) / step) * step);
+  const vals = [];
+  for (let x = 0; x <= max + 1e-9; x += step) vals.push(Math.round(x * 10) / 10);
+  const ROW = 44;
+  openSheet(`
+    <div class="sheet-title"><h3>${esc(it.ex)}・${j + 1}セット目</h3><button class="iconbtn" id="close">✕</button></div>
+    <div class="wp-top">
+      <button class="wp-pm" id="wp-minus" aria-label="${step}kg 下げる">−${step}</button>
+      <label class="wp-val"><input id="wp-in" type="number" inputmode="decimal" step="${step}" value="${cur}"><span>${info.kind === 'bw' ? '加重kg' : 'kg'}</span></label>
+      <button class="wp-pm" id="wp-plus" aria-label="${step}kg 上げる">＋${step}</button>
+    </div>
+    <div class="wp-wheel-wrap"><div class="wp-wheel" id="wp-wheel">
+      <div style="height:${ROW * 2}px"></div>
+      ${vals.map((x) => `<div class="wp-item" data-v="${x}">${x}</div>`).join('')}
+      <div style="height:${ROW * 2}px"></div>
+    </div><div class="wp-band"></div></div>
+    <div class="hint" style="text-align:center">回すか − ／ ＋ で選べます${info.eq === 'ダンベル' ? '（ダンベルは片手の重さ）' : ''}</div>
+    <button class="btn primary block" id="wp-ok" style="margin-top:12px">決定</button>`, { short: true });
+  const wheel = $('#wp-wheel');
+  const inp = $('#wp-in');
+  const mark = () => wheel.querySelectorAll('.wp-item').forEach((el) => el.classList.toggle('on', +el.dataset.v === cur));
+  const scrollTo = (smooth) => {
+    const k = Math.max(0, Math.min(vals.length - 1, Math.round(cur / step)));
+    wheel.scrollTo({ top: k * ROW, behavior: smooth ? 'smooth' : 'auto' });
+  };
+  const setCur = (x, fromWheel) => {
+    cur = Math.max(0, Math.round(x * 100) / 100);
+    inp.value = cur;
+    mark();
+    if (!fromWheel) scrollTo(true);
+  };
+  requestAnimationFrame(() => { scrollTo(false); mark(); });
+  let t;
+  wheel.onscroll = () => {
+    clearTimeout(t);
+    t = setTimeout(() => {
+      const k = Math.max(0, Math.min(vals.length - 1, Math.round(wheel.scrollTop / ROW)));
+      if (vals[k] !== cur) setCur(vals[k], true);
+    }, 80);
+  };
+  wheel.onclick = (e) => { const el = e.target.closest('.wp-item'); if (el) setCur(+el.dataset.v); };
+  $('#wp-minus').onclick = () => setCur(Math.ceil(cur / step - 1e-9) * step - step);
+  $('#wp-plus').onclick = () => setCur(Math.floor(cur / step + 1e-9) * step + step);
+  inp.oninput = () => { const n = num(inp.value); if (n != null && n >= 0) { cur = n; mark(); scrollTo(true); } };
+  $('#close').onclick = closeSheet;
+  $('#wp-ok').onclick = () => {
+    s.w = cur;
+    save(); closeSheet(); render();
+  };
+}
+
 function bindActive() {
   const a = state.active;
   const v = $('#active-card');
   const ij = (s) => s.split(':').map(Number);
   $('#a-title').oninput = (e) => { a.title = e.target.value; save(); };
   v.querySelectorAll('[data-w]').forEach((inp) => {
-    inp.oninput = () => { const [i, j] = ij(inp.dataset.w); a.items[i].sets[j].w = num(inp.value); save(); };
+    inp.onclick = () => { const [i, j] = ij(inp.dataset.w); openWeightPicker(i, j, inp.placeholder); };
   });
   v.querySelectorAll('[data-r]').forEach((inp) => {
     inp.oninput = () => { const [i, j] = ij(inp.dataset.r); a.items[i].sets[j].r = num(inp.value); save(); };
