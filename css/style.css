@@ -638,3 +638,5 @@ main { padding: 0 12px; }
 @media (min-width: 720px) and (min-height: 480px) {
   .fab { right: max(16px, calc((100vw - 1080px) / 2 + 16px)); }
 }
+
+.title-acts { display: flex; align-items: center; gap: 4px; }

@@ -516,7 +516,7 @@ function openFoodPicker(meal) {
   openSheet(`
     <div class="sheet-title">
       <h3>${MEALS.find((m) => m.key === meal).label}に追加</h3>
-      <button class="linkbtn" id="manual">手入力</button>
+      <span class="title-acts"><button class="linkbtn" id="manual">手入力</button><button class="iconbtn" id="pick-close" aria-label="閉じる">${ic('x')}</button></span>
     </div>
     <input class="search" id="q" type="search" placeholder="${hasShops ? '食品名・店名で検索（例: すき家 牛丼）' : '食品名で検索（例: ごはん、からあげ）'}" autocomplete="off">
     <div class="chips" id="chips"></div>
@@ -578,6 +578,7 @@ function openFoodPicker(meal) {
 
   $('#q').oninput = (e) => { pick.q = e.target.value.trim(); drawChips(); drawResults(); };
   $('#manual').onclick = () => openManualFood(meal, pick.q);
+  $('#pick-close').onclick = closeSheet;
   drawChips();
   drawResults();
 }
