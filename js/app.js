@@ -472,6 +472,28 @@ const FEEDBACK_SCREENS = ['全体', '今日', '食事を選ぶ', 'フィット�
 async function appVersion() {
   try { return (await caches.keys()).find((k) => k.startsWith('calorie-'))?.replace('calorie-', '') || '不明'; } catch { return '不明'; }
 }
+// 検索で見つからなかった食品のリクエスト（ご意見箱と同じフォームに、検索した言葉だけを送る）
+const requestedFoods = new Set();
+async function requestFood(q, chain, btn) {
+  const word = (chain ? `${chain}：` : '') + q.trim();
+  if (requestedFoods.has(word)) { toast('リクエスト済みです'); return; }
+  if (!navigator.onLine) { toast('ネットにつながっていません。つながってから送ってください'); return; }
+  btn.disabled = true; btn.textContent = '送っています…';
+  const body = new URLSearchParams({
+    [FEEDBACK_ENTRY.text]: `【食品のリクエスト】${word}`,
+    [FEEDBACK_ENTRY.screen]: '食事を選ぶ',
+    [FEEDBACK_ENTRY.version]: await appVersion(),
+  });
+  try {
+    await fetch(FEEDBACK_URL, { method: 'POST', mode: 'no-cors', body });
+    requestedFoods.add(word);
+    btn.textContent = 'リクエストしました';
+    toast('リクエストを送りました。ありがとうございます');
+  } catch {
+    btn.disabled = false; btn.textContent = `「${q}」を入れてほしいとリクエスト`;
+    toast('送れませんでした。時間をおいてもう一度お試しください');
+  }
+}
 function openFeedback() {
   openSheet(`
     <div class="sheet-title"><h3>ご意見・ご要望</h3><button class="iconbtn" id="close">${ic('x')}</button></div>
@@ -513,7 +535,7 @@ let shopFoodCache = null;
 // 推定の値か。公式の表示も「目安」なので、アプリに入っている食品（一般の食品 'b…'・お店 's:…'）はすべて推定とする。
 // 自分で入れたもの（マイ食品・手入力）は付けない
 function isEst(key) {
-  return !!key && (key.startsWith('s:') || /^b\d+$/.test(key));
+  return !!key && (key.startsWith('s:') || /^[bg]\d+$/.test(key));
 }
 const EST_BADGE = '<span class="est" title="推定の値">推定</span>';
 
@@ -540,12 +562,33 @@ function findFood(key) {
   if (key.startsWith('s:')) return shopFoods().find((f) => f.key === key);
   return allFoods().find((f) => f.key === key);
 }
+// よく使う漢字はひらがなに直してから比べる（「鳥むね」「鶏肉」「とりむねにく」でも探せるように）
+const KANA_OF = [['玉子', 'たまご'], ['丼', 'どん'], ['鶏', 'とり'], ['鳥', 'とり'], ['肉', 'にく'], ['豚', 'ぶた'], ['牛', 'ぎゅう'], ['卵', 'たまご']];
+function searchNorm(s) {
+  let t = norm(s);
+  for (const [k, v] of KANA_OF) t = t.split(k).join(v);
+  return t;
+}
+// 文字が順に並んでいれば当たり（間に別の文字があってよい）。「とりにく」→「とりむねにく」
+function inOrder(h, t) {
+  let i = 0;
+  for (const ch of t) { i = h.indexOf(ch, i); if (i < 0) return false; i++; }
+  return true;
+}
+// 「とりにく」「ぶたにく」「ぎゅうにく」で、その肉の品がまとめて出るように
+function meatYomi(f) {
+  if (f.cat !== '肉・魚・卵') return '';
+  return /^(鶏|鳥)/.test(f.name) ? ' とりにく' : /^豚/.test(f.name) ? ' ぶたにく' : /^牛/.test(f.name) ? ' ぎゅうにく' : '';
+}
 function matchAll(list, q) {
-  const toks = q.split(/[\s　]+/).map(norm).filter(Boolean);
-  return list.filter((f) => {
-    const h = norm(f.name + f.yomi);
-    return toks.every((t) => h.includes(t));
-  });
+  const toks = q.split(/[\s　]+/).map(searchNorm).filter(Boolean);
+  if (!toks.length) return [];
+  const hs = list.map((f) => [f, searchNorm(f.name + ' ' + f.yomi + meatYomi(f))]);
+  const hit = hs.filter(([, h]) => toks.every((t) => h.includes(t))).map(([f]) => f);
+  if (hit.length) return hit;
+  // 1件もないときだけ、間を飛ばした一致も探す（1文字だけの言葉は広すぎるので除く）
+  if (toks.some((t) => t.length < 2)) return [];
+  return hs.filter(([, h]) => toks.every((t) => inOrder(h, t))).map(([f]) => f);
 }
 const MAX_RESULTS = 150;
 
@@ -610,7 +653,9 @@ function openFoodPicker(meal) {
             <div><div class="name">${esc(f.item || f.name)}${f.mine ? '<span class="tag">マイ</span>' : ''}${isEst(f.key) ? EST_BADGE : ''}</div><div class="sub">${f.chain && !inChain() ? `${esc(f.chain)}・` : ''}${esc(f.unit)}・P${r1(f.p)} F${r1(f.f)} C${r1(f.c)}</div></div>
             <div class="kcal">${fmt(f.kcal)} kcal</div>
           </div>`).join('') + (list.length > shown.length ? `<div class="empty" style="padding:12px 4px">ほか${list.length - shown.length}件。言葉を足して絞り込んでください。</div>` : '')
-      : `<div class="empty" style="padding:16px 4px">${pick.q ? '見つかりませんでした。「手入力」から追加できます。' : pick.cat === '最近' ? '最近使った食品はまだありません' : pick.cat === 'マイ食品' ? 'マイ食品はまだありません。「手入力」で保存できます。' : ''}</div>`);
+      : `<div class="empty" style="padding:16px 4px">${pick.q ? `見つかりませんでした。「手入力」から追加できます。<button class="btn block" id="req-food" style="margin-top:12px">「${esc(pick.q)}」を入れてほしいとリクエスト</button>` : pick.cat === '最近' ? '最近使った食品はまだありません' : pick.cat === 'マイ食品' ? 'マイ食品はまだありません。「手入力」で保存できます。' : ''}</div>`);
+    const req = $('#req-food');
+    if (req) req.onclick = () => requestFood(pick.q, pick.chain, req);
     if (head) $('#chain-back').onclick = () => { pick.chain = null; pick.q = ''; $('#q').value = ''; drawChips(); drawResults(); };
     $('#results').querySelectorAll('.result').forEach((el) => {
       el.onclick = () => {
@@ -665,7 +710,12 @@ function openFoodPicker(meal) {
     };
   };
 
-  $('#q').oninput = (e) => { pick.q = e.target.value.trim(); drawChips(); drawResults(); };
+  // 変換が決まる前（下線付きの文字）でも探す。端末によっては変換中に input が来ないので、変換中の知らせとキーでも読み直す
+  const qEl = $('#q');
+  const onQ = () => { const v = qEl.value.trim(); if (v === pick.q) return; pick.q = v; drawChips(); drawResults(); };
+  qEl.oninput = onQ;
+  qEl.addEventListener('compositionupdate', () => setTimeout(onQ, 0));
+  qEl.addEventListener('keyup', onQ);
   $('#manual').onclick = () => openManualFood(meal, pick.q);
   $('#pick-close').onclick = closeSheet;
   drawChips();
