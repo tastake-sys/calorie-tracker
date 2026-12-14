@@ -563,7 +563,8 @@ function findFood(key) {
   return allFoods().find((f) => f.key === key);
 }
 // よく使う漢字はひらがなに直してから比べる（「鳥むね」「鶏肉」「とりむねにく」でも探せるように）
-const KANA_OF = [['玉子', 'たまご'], ['丼', 'どん'], ['鶏', 'とり'], ['鳥', 'とり'], ['肉', 'にく'], ['豚', 'ぶた'], ['牛', 'ぎゅう'], ['卵', 'たまご']];
+const KANA_OF = [['唐揚げ', 'からあげ'], ['唐揚', 'からあげ'], ['生姜焼', 'しょうがやき'], ['天ぷら', 'てんぷら'], ['天麩羅', 'てんぷら'], ['親子', 'おやこ'], ['定食', 'ていしょく'], ['餃子', 'ぎょうざ'], ['炒飯', 'ちゃーはん'], ['釜玉', 'かまたま'], ['海老', 'えび'], ['鮭', 'さけ'], ['鮪', 'まぐろ'], ['焼き', 'やき'], ['焼', 'やき'], ['揚げ', 'あげ'],
+  ['玉子', 'たまご'], ['丼', 'どん'], ['鶏', 'とり'], ['鳥', 'とり'], ['肉', 'にく'], ['豚', 'ぶた'], ['牛', 'ぎゅう'], ['卵', 'たまご']];
 function searchNorm(s) {
   let t = norm(s);
   for (const [k, v] of KANA_OF) t = t.split(k).join(v);
@@ -650,7 +651,7 @@ function openFoodPicker(meal) {
     $('#results').innerHTML = head + (list.length
       ? shown.map((f) => `
           <div class="result" data-key="${esc(f.key)}">
-            <div><div class="name">${esc(f.item || f.name)}${f.mine ? '<span class="tag">マイ</span>' : ''}${isEst(f.key) ? EST_BADGE : ''}</div><div class="sub">${f.chain && !inChain() ? `${esc(f.chain)}・` : ''}${esc(f.unit)}・P${r1(f.p)} F${r1(f.f)} C${r1(f.c)}</div></div>
+            <div><div class="name">${f.chain && !inChain() ? `<span class="chain-tag">${esc(f.chain)}</span>` : ''}${esc(f.item || f.name)}${f.mine ? '<span class="tag">マイ</span>' : ''}${isEst(f.key) ? EST_BADGE : ''}</div><div class="sub">${esc(f.unit)}・P${r1(f.p)} F${r1(f.f)} C${r1(f.c)}</div></div>
             <div class="kcal">${fmt(f.kcal)} kcal</div>
           </div>`).join('') + (list.length > shown.length ? `<div class="empty" style="padding:12px 4px">ほか${list.length - shown.length}件。言葉を足して絞り込んでください。</div>` : '')
       : `<div class="empty" style="padding:16px 4px">${pick.q ? `見つかりませんでした。「手入力」から追加できます。<button class="btn block" id="req-food" style="margin-top:12px">「${esc(pick.q)}」を入れてほしいとリクエスト</button>` : pick.cat === '最近' ? '最近使った食品はまだありません' : pick.cat === 'マイ食品' ? 'マイ食品はまだありません。「手入力」で保存できます。' : ''}</div>`);

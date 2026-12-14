@@ -14,6 +14,22 @@ for line in (root / 'data/foods/src/mext_all.tsv').read_text(encoding='utf-8').s
     code, name, *v = line.split('\t')
     mext[code] = (name, [float(x) if x else None for x in v])
 
+# 成分表にない料理は、成分表の品を組み合わせて推定する（data/foods/mix.tsv）
+#   列: 番号(9から始まる5桁) / 材料（食品番号:g を + でつなぐ）/ メモ
+#   例: 90001	06099:25+01172:20	春菊天（春菊＋天ぷらの衣 揚げ）
+#   select.tsv では、この番号を食品番号として使う。値は材料の合計を100gあたりに直したもの
+mix_path = root / 'data/foods/mix.tsv'
+if mix_path.exists():
+    for line in mix_path.read_text(encoding='utf-8').splitlines():
+        if not re.match(r'^9\d{4}\t', line): continue
+        code, parts, *memo = line.split('\t')
+        tot, gsum = [0.0] * 4, 0.0
+        for part in parts.split('+'):
+            c, g = part.split(':'); g = float(g)
+            for i, x in enumerate(mext[c][1]): tot[i] += (x or 0) * g / 100
+            gsum += g
+        mext[code] = ('（推定）' + (memo[0] if memo else parts), [x * 100 / gsum for x in tot])
+
 rows, errs, seen_code, seen_name = [], [], set(), set()
 for n, line in enumerate((root / 'data/foods/select.tsv').read_text(encoding='utf-8').splitlines(), 1):
     if not line.strip() or not re.match(r'^\d{5}\t', line):
