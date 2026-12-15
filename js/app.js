@@ -684,12 +684,12 @@ function openFoodPicker(meal) {
     if (!pick.cart.length) return;
     const kcal = pick.cart.reduce((t, x) => t + x.food.kcal * x.qty, 0);
     box.innerHTML = `
-      <div class="cart-chips">${pick.cart.map((x, i) => `<button class="cart-chip" data-i="${i}">${esc(x.food.item || x.food.name)}${x.qty > 1 ? ` ×${x.qty}` : ''} ${ic('x')}</button>`).join('')}</div>
+      <div class="cart-chips">${pick.cart.map((x, i) => `<button class="cart-chip" data-i="${i}">${esc(x.food.item || x.food.name)}${x.qty !== 1 ? ` ×${x.qty}` : ''} <span class="cart-minus">−0.5</span></button>`).join('')}</div>
       <button class="btn primary" id="cart-ok">${pick.cart.length}品・${fmt(kcal)} kcal を追加</button>`;
     box.querySelectorAll('.cart-chip').forEach((b) => {
       b.onclick = () => {
         const x = pick.cart[+b.dataset.i];
-        if (x.qty > 1) x.qty -= 1; else pick.cart.splice(+b.dataset.i, 1);
+        if (x.qty > 0.5) x.qty = r1(x.qty - 0.5); else pick.cart.splice(+b.dataset.i, 1);
         drawCart(); markCart();
       };
     });
