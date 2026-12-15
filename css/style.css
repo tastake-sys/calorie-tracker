@@ -30,12 +30,12 @@
   --text: #16233a;
   --sub: #5b6b80;
   --line: #e1e7ee;
-  --accent: #c47a10;
+  --accent: #95580a;
   --on-accent: #ffffff;
   --accent-weak: #f8ead2;
   --warn: #e8a33d;
-  --bad: #e5484d;
-  --good: #2e9e4f;
+  --bad: #c62f35;
+  --good: #1f7a3a;
   --p: #3d6fd9;
   --f: #e0587f;
   --c: #8a6ae6;
@@ -480,7 +480,7 @@ main { padding: 0 12px; }
 .cal-n { font-size: 12px; font-weight: 700; }
 .cal-bal { font-size: 10px; font-weight: 700; letter-spacing: -.3px; }
 .cal-bal.ok { color: var(--good); }
-.cal-bal.ng { color: #ef4444; }
+.cal-bal.ng { color: var(--bad); }
 .cal-pie { height: 16px; margin-top: auto; }
 .cal-pie svg { display: block; }
 .cal-sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; text-align: center; }
@@ -660,3 +660,53 @@ h3 .est { vertical-align: 3px; }
 .cart-chip .ic { width: 14px; height: 14px; color: var(--sub); }
 .cart-chip .cart-minus { color: var(--sub); font-size: 11px; }
 .cart-bar .btn { flex: none; }
+
+
+/* =========================================================
+   Apple風の手ざわり（v36）
+   ========================================================= */
+/* 1. 押した瞬間に少し縮む（指を離すと戻る） */
+.btn, .iconbtn, .chip, .addbtn, .fab, .seg button, .tabbar button, .meal-tile, .shop-btn, .wp-pm, .mini, .swapbtn {
+  transition: transform 100ms ease-out, background-color 100ms ease-out;
+}
+.btn:active, .iconbtn:active, .chip:active, .addbtn:active, .fab:active, .seg button:active,
+.tabbar button:active, .shop-btn:active, .wp-pm:active, .mini:active, .swapbtn:active { transform: scale(.96); }
+.meal-tile:active { transform: scale(.98); }
+.btn[disabled], .iconbtn[disabled] { transform: none; }
+
+/* 2. 小さく見えるボタンも、押せる範囲は 44px 以上に */
+.info { position: relative; }
+.info::before { content: ''; position: absolute; inset: -13px; }
+.linkbtn { min-width: 44px; }
+/* 多少のスクロールは良しとして（2026-12-16）、切り替えと入力欄も押しやすい高さに */
+.seg button { min-height: 40px; }
+.search, .form input[type=text], .form input[type=number], .form input[type=date], .form select { height: 44px; }
+
+/* 3. 下のタブバーはすりガラス風に（対応していない端末・透明を減らす設定では今までどおり） */
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .tabbar {
+    background: color-mix(in srgb, var(--tabbar) 78%, transparent);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    backdrop-filter: blur(20px) saturate(180%);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .tabbar { background: var(--tabbar); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+
+/* 4. 下から出る画面：指で引いて閉じる（動きは js の spring で付ける） */
+.sheet { animation: none; will-change: transform; }
+.sheet-handle { touch-action: none; cursor: grab; position: relative; }
+.sheet-handle::before { content: ''; position: absolute; left: -60px; right: -60px; top: -10px; bottom: -10px; }
+.sheet-title { touch-action: pan-x; }
+.sheet-backdrop { transition: opacity 250ms ease-out; }
+/* 上に引いたとき、下にすき間が見えないように同じ色で伸ばしておく */
+.sheet::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 160px; background: var(--sheet); }
+@media (min-width: 720px) and (min-height: 480px) { .sheet::after { display: none; } }
+
+/* 5. 「視差効果を減らす」設定の人には動きを控える */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 1ms !important; animation-duration: 1ms !important; }
+  .btn:active, .iconbtn:active, .chip:active, .addbtn:active, .fab:active, .seg button:active,
+  .tabbar button:active, .shop-btn:active, .wp-pm:active, .mini:active, .swapbtn:active, .meal-tile:active { transform: none; }
+}

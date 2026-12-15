@@ -4,6 +4,7 @@
    保存
    ========================================================= */
 const STORE_KEY = 'calorie-tracker-v1';
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const KCAL_PER_KG = 7200;
 // 目標体重へのペース（1日の差 kcal）。減量は help の表（−250/−500/−750）と同じ
 const PACES = {
@@ -12,19 +13,50 @@ const PACES = {
   fast: { label: '早め', loss: 750, gain: 500 },
 };
 
+// データの形の版。形を変えたら上げて、migrate に古い形からの直し方を足す
+const SCHEMA_VERSION = 2;
+
 function emptyState() {
-  return { version: 1, profile: null, days: {}, myFoods: [], recent: [], active: null, routines: [], routineId: null, customEx: [], restSec: 90 };
+  return { version: SCHEMA_VERSION, profile: null, days: {}, myFoods: [], recent: [], active: null, routines: [], routineId: null, customEx: [], restSec: 90 };
 }
 
+// 読めなかったときは、空のデータで上書きして記録を消さないように保存を止める
+let loadError = null;
 function loadState() {
+  let raw = null;
   try {
-    const raw = localStorage.getItem(STORE_KEY);
+    raw = localStorage.getItem(STORE_KEY);
     if (!raw) return emptyState();
-    return Object.assign(emptyState(), JSON.parse(raw));
+    const st = migrate(JSON.parse(raw));
+    loadError = null;
+    return st;
   } catch (e) {
     console.error(e);
+    if (raw) {
+      loadError = e.message;
+      try { localStorage.setItem(STORE_KEY + '-unread', raw); } catch (e2) { /* 控えが取れなくても保存は止めたまま */ }
+    }
     return emptyState();
   }
+}
+
+// 古い形のデータを今の形に直す（起動時とバックアップの読み込み時）
+function migrate(data) {
+  if (!data || typeof data !== 'object' || typeof data.days !== 'object') throw new Error('形式が違います');
+  const v = data.version || 1;
+  if (v > SCHEMA_VERSION) throw new Error('新しい版のアプリのデータです。アプリを更新してください');
+  const st = Object.assign(emptyState(), data);
+  if (v < 2) {
+    // 2: 記録すべてに id、日ごとに更新日時 u（あとで同期するときの目印）
+    for (const d of Object.values(st.days)) {
+      d.foods = d.foods || []; d.exercises = d.exercises || []; d.workouts = d.workouts || [];
+      for (const x of [...d.foods, ...d.exercises, ...d.workouts]) if (!x.id) x.id = uid();
+      if (!d.u) d.u = 0;
+    }
+    for (const f of st.myFoods) if (!f.id) f.id = uid();
+  }
+  st.version = SCHEMA_VERSION;
+  return st;
 }
 
 let state = loadState();
@@ -45,7 +77,24 @@ function applyTheme() {
 applyTheme();
 
 let saveWarned = false;
+// 日ごとの中身を覚えておき、変わった日にだけ更新日時 u を付ける
+let daySnap = new Map();
+const dayJson = (d) => JSON.stringify({ ...d, u: undefined });
+function snapDays() { daySnap = new Map(Object.entries(state.days).map(([k, d]) => [k, dayJson(d)])); }
+function stampDays() {
+  const now = Date.now();
+  for (const [k, d] of Object.entries(state.days)) {
+    const j = dayJson(d);
+    if (daySnap.get(k) !== j) { d.u = now; daySnap.set(k, j); }
+  }
+}
+snapDays();
 function save() {
+  if (loadError) {
+    if (!saveWarned) { saveWarned = true; alert('記録を読み込めなかったため、保存を止めています（' + loadError + '）。'); }
+    return;
+  }
+  stampDays();
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify(state));
     saveWarned = false;
@@ -59,7 +108,7 @@ function save() {
 // 画面に戻ったときと、別のタブで保存されたときに読み直す
 function reloadState() {
   const raw = localStorage.getItem(STORE_KEY);
-  if (raw && raw !== JSON.stringify(state)) { state = loadState(); if (typeof render === 'function') render(); }
+  if (raw && raw !== JSON.stringify(state)) { state = loadState(); snapDays(); if (typeof render === 'function') render(); }
 }
 addEventListener('storage', (e) => { if (e.key === STORE_KEY) reloadState(); });
 addEventListener('pageshow', (e) => { if (e.persisted) reloadState(); });
@@ -69,7 +118,6 @@ navigator.storage?.persist?.().catch(() => {});
    小物
    ========================================================= */
 const $ = (sel, root = document) => root.querySelector(sel);
-const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const r0 = (n) => Math.round(n);
 const r1 = (n) => Math.round(n * 10) / 10;
 const fmt = (n) => r0(n).toLocaleString('ja-JP');
@@ -405,7 +453,7 @@ function openMealSheet(mealKey) {
         const d2 = day(date, true);
         d2.foods.splice(Math.min(idx, d2.foods.length), 0, removed);
         save(); render();
-        if (!$('#sheet').hidden) openMealSheet(mealKey);
+        if (sheetIsOpen()) openMealSheet(mealKey);
       });
     };
   });
@@ -450,19 +498,102 @@ function qtyLabel(f) {
 /* =========================================================
    ボトムシート
    ========================================================= */
+/* 下から出る画面は、ばねの動きで出し入れする（指で引いて閉じられる）。
+   ばねの硬さは「戻るまでの時間 response」と「揺れの止まり方 damping」で決める（1.0 = 行き過ぎない） */
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const wideLayout = matchMedia('(min-width: 720px) and (min-height: 480px)');
+const sheetMove = { y: 0, v: 0, raf: 0, closing: false };
+function sheetHeight() { return $('#sheet').getBoundingClientRect().height || innerHeight; }
+function setSheetY(y) {
+  sheetMove.y = y;
+  $('#sheet').style.transform = Math.abs(y) < 0.5 ? '' : `translateY(${y}px)`;
+  $('#sheet-backdrop').style.opacity = String(Math.max(0, Math.min(1, 1 - y / sheetHeight())));
+}
+function springSheet(target, { v = 0, response = 0.32, damping = 1, done } = {}) {
+  cancelAnimationFrame(sheetMove.raf);
+  if (reduceMotion.matches || wideLayout.matches) { setSheetY(target); done?.(); return; }
+  const k = (2 * Math.PI / response) ** 2, c = 4 * Math.PI * damping / response;
+  const down = target > sheetMove.y;
+  sheetMove.v = v;
+  let last = performance.now();
+  const step = (now) => {
+    const dt = Math.min(0.032, (now - last) / 1000); last = now;
+    sheetMove.v += (-k * (sheetMove.y - target) - c * sheetMove.v) * dt;
+    const y = sheetMove.y + sheetMove.v * dt;
+    // 閉じるときは画面の外に出た時点で終わり。戻るときは止まるまで
+    if ((down && target > 0 && y >= target - 1) || (Math.abs(y - target) < 0.5 && Math.abs(sheetMove.v) < 20)) { setSheetY(target); done?.(); return; }
+    setSheetY(y);
+    sheetMove.raf = requestAnimationFrame(step);
+  };
+  sheetMove.raf = requestAnimationFrame(step);
+}
+function sheetIsOpen() { return !$('#sheet').hidden && !sheetMove.closing; }
 function openSheet(html, { short = false } = {}) {
+  const wasOpen = sheetIsOpen();
+  sheetMove.closing = false;
   $('#sheet-body').innerHTML = html;
   $('#sheet').classList.toggle('short', short);
   $('#sheet').hidden = false;
   $('#sheet-backdrop').hidden = false;
   document.body.style.overflow = 'hidden';
+  if (wasOpen) return;
+  // 閉じかけの途中なら今の位置から戻す。そうでなければ画面の下から出す
+  cancelAnimationFrame(sheetMove.raf);
+  if (sheetMove.y <= 0) setSheetY(sheetHeight());
+  springSheet(0, { response: 0.35 });
 }
 function closeSheet() {
-  $('#sheet').hidden = true;
-  $('#sheet-backdrop').hidden = true;
+  if ($('#sheet').hidden || sheetMove.closing) return;
+  sheetMove.closing = true;
   document.body.style.overflow = '';
+  springSheet(sheetHeight() + 20, {
+    v: Math.max(sheetMove.v, 0), response: 0.3,
+    done: () => {
+      sheetMove.closing = false;
+      $('#sheet').hidden = true;
+      $('#sheet-backdrop').hidden = true;
+      setSheetY(0);
+    },
+  });
 }
 $('#sheet-backdrop').onclick = closeSheet;
+
+// つまみ・見出しのあたりを下に引くと閉じる。離したときの勢いで、閉じるか戻るかを決める
+(() => {
+  const sheet = $('#sheet');
+  let drag = null;
+  sheet.addEventListener('pointerdown', (e) => {
+    if (wideLayout.matches || sheetMove.closing || e.button > 0) return;
+    if (!e.target.closest('.sheet-handle, .sheet-title') || e.target.closest('button, input, select, textarea, a')) return;
+    cancelAnimationFrame(sheetMove.raf);
+    drag = { id: e.pointerId, startY: e.clientY - sheetMove.y, pts: [{ t: e.timeStamp, y: e.clientY }], moved: false };
+    sheet.setPointerCapture(e.pointerId);
+  });
+  sheet.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    let y = e.clientY - drag.startY;
+    if (!drag.moved && Math.abs(y) < 4) return;
+    drag.moved = true;
+    // 上に引いたときは、ゴムのように少しだけ動く
+    if (y < 0) { const h = sheetHeight(); y = -(1 - 1 / (-y * 0.55 / h + 1)) * h; }
+    setSheetY(y);
+    drag.pts.push({ t: e.timeStamp, y: e.clientY });
+    if (drag.pts.length > 6) drag.pts.shift();
+  });
+  const end = (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const d = drag; drag = null;
+    if (!d.moved) { springSheet(0); return; }
+    // 直近の動きから速さ（px/秒）を出し、そのまま進んだら止まる位置を予想する
+    const a = d.pts[0], b = d.pts[d.pts.length - 1];
+    const v = b.t > a.t ? ((b.y - a.y) / (b.t - a.t)) * 1000 : 0;
+    const land = sheetMove.y + (v / 1000) * (0.998 / (1 - 0.998));
+    if (land > sheetHeight() * 0.5 && sheetMove.y > 0) { sheetMove.v = v; closeSheet(); }
+    else springSheet(0, { v });
+  };
+  sheet.addEventListener('pointerup', end);
+  sheet.addEventListener('pointercancel', end);
+})();
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
 
 /* ---------- ご意見箱（Googleフォームに送る。記録データは送らない） ---------- */
@@ -1274,7 +1405,7 @@ function renderSettings() {
   $('#reset').onclick = () => {
     if (!confirm('すべての記録とプロフィールを削除します。元に戻せません。よろしいですか？')) return;
     localStorage.removeItem(STORE_KEY);
-    state = emptyState();
+    state = emptyState(); snapDays(); loadError = null;
     ui.date = todayStr();
     render();
   };
@@ -1298,9 +1429,9 @@ function importData(e) {
   reader.onload = () => {
     try {
       const data = JSON.parse(reader.result);
-      if (!data || data.version !== 1 || typeof data.days !== 'object') throw new Error('形式が違います');
+      const next = migrate(data);
       if (!confirm('バックアップの内容で今のデータを置き換えます。よろしいですか？')) return;
-      state = Object.assign(emptyState(), data);
+      state = next; snapDays(); loadError = null;
       save(); render(); toast('読み込みました');
     } catch (err) {
       toast('読み込めませんでした: ' + err.message);
