@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const dir = join(root, 'data', 'shops');
 const SKIP_SNACK = /ガム|ACUO|のど飴|キャンディ|キャンデー|タブレット|小梅|ドロップ|ミンティア|フリスク/;
-const GENRES = ['牛丼・定食', 'ハンバーガー', 'カフェ', 'うどん・そば', 'ラーメン・中華', 'カレー', 'ファミレス', '寿司', '弁当', 'ピザ', 'ドーナツ・スイーツ', 'コンビニ', 'お菓子'];
+const GENRES = ['牛丼・定食', 'ハンバーガー', 'カフェ', 'うどん・そば', 'ラーメン・中華', 'カレー', 'ファミレス', '焼肉', '寿司', '弁当', 'ピザ', 'ドーナツ・スイーツ', 'コンビニ', 'お菓子'];
 
 const shops = [];
 const problems = [];
