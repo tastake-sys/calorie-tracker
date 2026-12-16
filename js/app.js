@@ -232,7 +232,15 @@ function targets(date) {
 
   // 目標体重まで 0.5kg 以上あれば、選んだペースで1日の差を決める
   const diff = p.goalWeight ? w - p.goalWeight : 0;
-  if (Math.abs(diff) >= 0.5) {
+  // 今の体重がすでに細い人には、減らさなくてよいと伝える（BMI 18.5未満は減らさず維持にする）
+  const bmiNow = w / (p.heightCm / 100) ** 2;
+  const tooThin = diff >= 0.5 && bmiNow < 18.5;
+  if (tooThin) {
+    warnings.push(`今の体重（BMI ${r1(bmiNow)}）はすでに十分細いので、カロリーを減らす必要はありません。目標は維持の量にしています。体を引き締めたいなら、筋トレとたんぱく質がおすすめです。`);
+  } else if (diff >= 0.5 && bmiNow < 20) {
+    warnings.push(`今の体重（BMI ${r1(bmiNow)}）は標準の範囲です。無理に減らさなくても大丈夫です。`);
+  }
+  if (Math.abs(diff) >= 0.5 && !tooThin) {
     const pace = PACES[p.pace] || PACES.normal;
     deficit = diff > 0 ? maintain * pace.lossPct : -pace.gain;
   }
@@ -250,7 +258,7 @@ function targets(date) {
     }
   }
   if (deficit !== 0) daysLeft = Math.ceil((Math.abs(diff) * KCAL_PER_KG) / Math.abs(deficit));
-  if (p.goalWeight && p.goalWeight / (p.heightCm / 100) ** 2 < 18.5) {
+  if (!tooThin && p.goalWeight && p.goalWeight / (p.heightCm / 100) ** 2 < 18.5) {
     warnings.push(`目標体重（BMI ${r1(p.goalWeight / (p.heightCm / 100) ** 2)}）は「やせ」の範囲です。BMI 18.5以上（${r1(18.5 * (p.heightCm / 100) ** 2)}kg以上）を目安にしてください。`);
   }
 
