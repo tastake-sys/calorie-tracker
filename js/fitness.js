@@ -595,17 +595,21 @@ function makeSortable(box, itemSel, onMove) {
 }
 
 /* ---------- 種目を選ぶ ---------- */
-// ctx: {inUse, onPick(name), back()}。省略時は進行中の筋トレに追加する
+// ctx: {inUse, onPick(name), back()} … 1つ選ぶ（入れ替え）
+//      {inUse, multi: true, onPickMany(names), back()} … いくつでも選んで、まとめて追加
+// 省略時は進行中の筋トレに、まとめて追加する
 function openStrengthPicker(ctx = null) {
   ctx = ctx || {
     inUse: new Set(state.active.items.map((i) => i.ex)),
-    onPick: (name) => {
-      state.active.items.push(newItem(name));
+    multi: true,
+    onPickMany: (names) => {
+      state.active.items.push(...names.map((n) => newItem(n)));
       save(); closeSheet(); render();
       setTimeout(() => document.querySelector('.ex-card:last-of-type')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
     },
     back: null,
   };
+  if (ctx.multi && !ctx.selected) ctx.selected = [];
   const counts = {};
   for (const d of Object.values(state.days)) for (const w of d.workouts || []) if (w.type === 'strength') for (const it of w.items) counts[it.ex] = (counts[it.ex] || 0) + 1;
   const all = () => [...(state.customEx || []), ...STRENGTH_EXERCISES].map((e) => ({ eq: 'その他', ...e }));
@@ -619,10 +623,18 @@ function openStrengthPicker(ctx = null) {
     <div class="chips" id="chips"></div>
     <div class="chips eqchips" id="eqchips"></div>
     <div class="results" id="results"></div>
-    <button class="linkbtn" id="custom" style="margin-top:10px">＋ リストにない種目を作る</button>`);
+    <button class="linkbtn" id="custom" style="margin-top:10px">＋ リストにない種目を作る</button>
+    ${ctx.multi ? '<div class="btnrow"><button class="btn primary" id="pk-ok"></button></div>' : ''}`);
 
-  const row = (e) => `<div class="result" data-name="${esc(e.name)}"><div><div class="name">${esc(e.name)}${ctx.inUse.has(e.name) ? '<span class="tag">追加済み</span>' : ''}</div>
-    <div class="sub">${e.part}・${e.eq}${e.kind === 'sec' ? '・秒' : ''}</div></div><div class="kcal">＋</div></div>`;
+  const isSel = (n) => ctx.multi && ctx.selected.includes(n);
+  const row = (e) => `<div class="result ${isSel(e.name) ? 'picked' : ''} ${ctx.multi && ctx.inUse.has(e.name) ? 'used' : ''}" data-name="${esc(e.name)}"><div><div class="name">${esc(e.name)}${ctx.inUse.has(e.name) ? '<span class="tag">追加済み</span>' : ''}</div>
+    <div class="sub">${e.part}・${e.eq}${e.kind === 'sec' ? '・秒' : ''}</div></div><div class="kcal">${ctx.multi ? ctx.inUse.has(e.name) ? '' : `<span class="pick-box">${isSel(e.name) ? ctx.selected.indexOf(e.name) + 1 : ''}</span>` : '＋'}</div></div>`;
+  const drawOk = () => {
+    if (!ctx.multi) return;
+    const n = ctx.selected.length;
+    $('#pk-ok').disabled = !n;
+    $('#pk-ok').textContent = n ? `${n}種目を追加` : '種目を選んでください';
+  };
   const draw = () => {
     const sl = $('#chips').scrollLeft; // 押し直しても横スクロールの位置を保つ
     $('#chips').innerHTML = parts.map((p) => `<button class="chip ${pick.part === p && !pick.q ? 'active' : ''}" data-p="${p}">${p}</button>`).join('');
@@ -650,11 +662,21 @@ function openStrengthPicker(ctx = null) {
     }
     $('#results').innerHTML = html;
     $('#results').querySelectorAll('[data-name]').forEach((el) => {
-      el.onclick = () => ctx.onPick(el.dataset.name);
+      el.onclick = () => {
+        if (!ctx.multi) { ctx.onPick(el.dataset.name); return; }
+        // 押した順に番号を付ける（その順で追加する）
+        const n = el.dataset.name, i = ctx.selected.indexOf(n);
+        if (ctx.inUse.has(n)) { toast('もう入っている種目です'); return; }
+        if (i >= 0) ctx.selected.splice(i, 1); else ctx.selected.push(n);
+        const top = $('#sheet-body').scrollTop;
+        draw(); $('#sheet-body').scrollTop = top;
+      };
     });
+    drawOk();
   };
   $('#q').oninput = (e) => { pick.q = e.target.value.trim(); draw(); };
   $('#custom').onclick = () => openCustomExercise(ctx);
+  if (ctx.multi) $('#pk-ok').onclick = () => { if (ctx.selected.length) ctx.onPickMany([...ctx.selected]); };
   if (ctx.back) $('#pk-back').onclick = ctx.back;
   else $('#pk-close').onclick = closeSheet;
   draw();
@@ -680,7 +702,8 @@ function openCustomExercise(ctx) {
     if (exInfo(name).part !== 'その他') { toast('同じ名前の種目があります'); return; }
     state.customEx = [{ name, part: $('#c-part').value, eq: $('#c-eq').value, kind: $('#c-kind').value }, ...(state.customEx || [])];
     save();
-    ctx.onPick(name);
+    // まとめて選ぶときは、選んだ物に入れて一覧に戻る
+    if (ctx.multi) { ctx.selected.push(name); openStrengthPicker(ctx); } else ctx.onPick(name);
   };
 }
 
@@ -725,9 +748,12 @@ function openFinishSheet() {
     if (a.rid) { rec.rid = a.rid; rec.rday = a.rday; }
     const d = day(a.date, true);
     d.workouts = [...(d.workouts || []), rec];
+    const ch = a.rid ? routineChanges(a) : null;
     state.active = null;
     save(); closeSheet(); render();
     toast(`記録しました（−${fmt(rec.kcal)}kcal）`);
+    // ルーティンと違うことをしていたら、ルーティンも直すか聞く
+    if (ch) setTimeout(() => openRoutineUpdate(ch), 350);
   };
   calc();
 }

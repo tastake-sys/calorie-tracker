@@ -171,11 +171,13 @@ function openNewRoutine() {
 }
 
 /* ---------- 編集 ----------
-   日はタブで1日ずつ見せる。種目は1行にたたみ、押すとセット数・目標回数・上げ幅が開く */
+   全部の日を縦に並べて、一目で見えるようにする。種目は1行にたたみ、押すと
+   セット数・目標回数（＋−でも直接入力でも）・重さを上げる幅が開く */
 let rtDraft = null;
+const STEP_CHOICES = [0, 1, 2.5, 5];
 function openRoutineEditor(idOrRoutine, isNew = false) {
   const r = typeof idOrRoutine === 'string' ? state.routines.find((x) => x.id === idOrRoutine) : idOrRoutine;
-  rtDraft = { orig: isNew ? '' : JSON.stringify(r), r: JSON.parse(JSON.stringify(r)), isNew, day: 0, open: -1 };
+  rtDraft = { orig: isNew ? '' : JSON.stringify(r), r: JSON.parse(JSON.stringify(r)), isNew, open: '' };
   drawRoutineEditor();
 }
 function exSummary(e) {
@@ -184,58 +186,56 @@ function exSummary(e) {
   const reps = e.rmin && e.rmax && e.rmin !== e.rmax ? `${e.rmin}〜${e.rmax}` : (e.rmax || e.rmin || '—');
   return `${e.sets}セット × ${reps}${u}${k !== 'sec' && e.step > 0 ? `・+${e.step}kg` : ''}`;
 }
+// −［数字］＋。数字は押すと全部選ばれて、そのまま打ち直せる
+function stepperHtml(key, val) {
+  return `<span class="stp"><button class="mini" data-stp="${key}:-1" aria-label="減らす">−</button><input type="number" inputmode="numeric" data-val="${key}" value="${val ?? ''}"><button class="mini" data-stp="${key}:1" aria-label="増やす">＋</button></span>`;
+}
+const STP_LIMIT = { sets: [1, 10], rmin: [1, 300], rmax: [1, 300] };
 function drawRoutineEditor(keepScroll = false) {
   const bodyTop = keepScroll ? $('#sheet-body')?.scrollTop || 0 : 0;
   const r = rtDraft.r;
   const week = r.mode === 'week';
-  rtDraft.day = Math.min(rtDraft.day, Math.max(0, r.days.length - 1));
-  const di = rtDraft.day;
-  const d = r.days[di];
+  const exRow = (e, di, ei, nEx) => {
+    const k = exInfo(e.ex).kind;
+    const key = `${di}:${ei}`;
+    const open = rtDraft.open === key;
+    return `<div class="rt-ex ${open ? 'open' : ''}">
+      <div class="rt-exname">
+        ${nEx > 1 ? '<span class="drag" aria-label="ドラッグで並べ替え">≡</span>' : ''}
+        <button class="rt-extoggle" data-open="${key}"><span>${esc(e.ex)}</span><small>${exSummary(e)}</small></button>
+        <button class="swapbtn" data-exswap="${key}" aria-label="別の種目に入れ替え">${ic('swap')} 入替</button>
+        <button class="iconbtn" data-exdel="${key}" aria-label="種目を外す">${ic('x')}</button>
+      </div>
+      ${open ? `<div class="rt-ctl">
+        <div class="ctlrow"><span class="lbl">セット数</span>${stepperHtml(`${key}:sets`, e.sets)}</div>
+        <div class="ctlrow wide"><span class="lbl">目標の${k === 'sec' ? '秒数' : '回数'}</span>${stepperHtml(`${key}:rmin`, e.rmin)}<span class="sep">〜</span>${stepperHtml(`${key}:rmax`, e.rmax)}</div>
+        ${k === 'sec' ? '' : `<div class="ctlrow"><span class="lbl">重さを上げる幅</span><div class="seg stepseg">${STEP_CHOICES.map((v) => `<button data-step="${key}:${v}" class="${(e.step || 0) === v ? 'active' : ''}">${v ? `${v}kg` : 'なし'}</button>`).join('')}</div></div>
+        <div class="hint" style="margin:2px 0 0">全セットで目標の上限までできたら、次回この幅だけ重さを上げる提案を出します。</div>`}
+      </div>` : ''}
+    </div>`;
+  };
+  const dayHtml = (d, di) => `<section class="rt-day" data-di="${di}">
+      <div class="rt-dayhead">
+        <input class="title-input" data-dname="${di}" value="${esc(d.name)}" placeholder="日の名前">
+        ${r.days.length > 1 ? `<button class="iconbtn" data-dmove="${di}:-1" ${di === 0 ? 'disabled' : ''} aria-label="上へ">↑</button><button class="iconbtn" data-dmove="${di}:1" ${di === r.days.length - 1 ? 'disabled' : ''} aria-label="下へ">↓</button>` : ''}
+        <button class="iconbtn" data-ddel="${di}" aria-label="この日を削除">${ic('trash')}</button>
+      </div>
+      ${week ? `<div class="dow">${DOW.map((w, k) => `<button class="chip ${(d.dows || []).includes(k) ? 'active' : ''}" data-dow="${di}:${k}">${w}</button>`).join('')}</div>` : ''}
+      <div class="rt-exlist" data-list="${di}">
+        ${d.exs.map((e, ei) => exRow(e, di, ei, d.exs.length)).join('') || '<div class="empty" style="padding:10px 4px">種目がありません</div>'}
+      </div>
+      <button class="btn add-ex block" data-addex="${di}">＋ 種目を追加<small>いくつでもまとめて選べます</small></button>
+    </section>`;
   openSheet(`
     <div class="sheet-title"><h3>${rtDraft.isNew ? 'ルーティンを作る' : 'ルーティンを編集'}</h3><button class="iconbtn" id="close">${ic('x')}</button></div>
-    ${rtDraft.isNew ? '<div class="steps"><span>1 分割を選ぶ</span><span class="on">2 種目を直す</span><span>3 保存</span></div>' : ''}
     <div class="form">
-      <div class="row2">
-        <div><label>名前</label><input type="text" id="re-name" value="${esc(r.name)}"></div>
-        <div><label>回し方</label><div class="seg" id="re-mode">${Object.entries(MODE_LABEL).map(([k, l]) => `<button data-m="${k}" class="${r.mode === k ? 'active' : ''}">${l}</button>`).join('')}</div></div>
-      </div>
+      <div><label>名前</label><input type="text" id="re-name" value="${esc(r.name)}"></div>
+      <div><label>回し方</label><div class="seg" id="re-mode">${Object.entries(MODE_LABEL).map(([k, l]) => `<button data-m="${k}" class="${r.mode === k ? 'active' : ''}">${l}</button>`).join('')}</div>
+        <div class="hint">${week ? '日ごとに曜日を選ぶと、その曜日の日を「今日のメニュー」として出します。' : '前回やった日の次の日を「次」として出します。休んでもずれません。'}</div></div>
     </div>
-    <div class="chips daytabs" id="re-days">
-      ${r.days.map((x, i) => `<button class="chip ${i === di ? 'active' : ''}" data-day="${i}">${esc(x.name || '名前なし')}<small>${x.exs.length}</small></button>`).join('')}
-      <button class="chip add" id="re-addday">＋ 日</button>
-    </div>
-    ${d ? `
-    <div class="rt-day">
-      <div class="rt-dayhead">
-        <input class="title-input" id="re-dname" value="${esc(d.name)}" placeholder="日の名前">
-        ${r.days.length > 1 ? `<button class="iconbtn" id="re-dleft" ${di === 0 ? 'disabled' : ''} aria-label="前へ">←</button><button class="iconbtn" id="re-dright" ${di === r.days.length - 1 ? 'disabled' : ''} aria-label="後ろへ">→</button>` : ''}
-        <button class="iconbtn" id="re-ddel" aria-label="この日を削除">${ic('trash')}</button>
-      </div>
-      ${week ? `<div class="dow">${DOW.map((w, k) => `<button class="chip ${(d.dows || []).includes(k) ? 'active' : ''}" data-dow="${k}">${w}</button>`).join('')}</div>` : ''}
-      <div class="rt-exlist">
-      ${d.exs.map((e, ei) => {
-        const k = exInfo(e.ex).kind;
-        const open = rtDraft.open === ei;
-        return `<div class="rt-ex ${open ? 'open' : ''}">
-          <div class="rt-exname">
-            ${d.exs.length > 1 ? '<span class="drag" aria-label="ドラッグで並べ替え">≡</span>' : ''}
-            <button class="rt-extoggle" data-open="${ei}"><span>${esc(e.ex)}</span><small>${exSummary(e)}</small></button>
-            <button class="swapbtn" data-exswap="${ei}" aria-label="別の種目に入れ替え">${ic('swap')} 入替</button>
-            <button class="iconbtn" data-exdel="${ei}" aria-label="種目を外す">${ic('x')}</button>
-          </div>
-          ${open ? `<div class="rt-exctl">
-            <span class="lbl">セット</span>
-            <button class="mini" data-sets="${ei}:-1">−</button><b class="setn">${e.sets}</b><button class="mini" data-sets="${ei}:1">＋</button>
-            <span class="lbl">目標${k === 'sec' ? '秒' : '回'}</span>
-            <input type="number" inputmode="numeric" data-rmin="${ei}" value="${e.rmin ?? ''}">〜<input type="number" inputmode="numeric" data-rmax="${ei}" value="${e.rmax ?? ''}">
-            ${k === 'sec' ? '' : `<span class="lbl">上げ幅</span><input type="number" inputmode="decimal" step="0.5" data-step="${ei}" value="${e.step ?? ''}"><span class="lbl" style="margin-left:0">kg</span>`}
-          </div>` : ''}
-        </div>`;
-      }).join('') || '<div class="empty" style="padding:12px 4px">種目がありません</div>'}
-      </div>
-      <button class="btn add-ex block" id="re-addex">＋ 種目を追加<small>部位・器具から選べます</small></button>
-    </div>` : '<div class="empty">「＋ 日」で日を作ってください</div>'}
-    <div class="hint">種目名を押すと、セット数・目標回数・重さの上げ幅を変えられます。≡ をつかむと並べ替え、「入替」で別の種目に入れ替えられます。</div>
+    ${r.days.map(dayHtml).join('')}
+    <button class="btn ghost block" id="re-addday" style="margin-top:14px">＋ 日を追加</button>
+    <div class="hint">種目名を押すと、セット数・目標回数・重さを上げる幅を変えられます。≡ をつかむと並べ替えられます。</div>
     <div class="btnrow">
       ${rtDraft.isNew ? '<button class="btn ghost" id="re-cancel">やめる</button>' : '<button class="btn danger" id="re-del">削除</button>'}
       <button class="btn primary" id="re-save">${rtDraft.isNew ? '保存して完成' : '保存'}</button>
@@ -244,6 +244,7 @@ function drawRoutineEditor(keepScroll = false) {
 
   const redraw = () => drawRoutineEditor(true);
   const body = $('#sheet-body');
+  const at = (key) => { const [di, ei] = key.split(':').map(Number); return { d: r.days[di], e: r.days[di]?.exs[ei], di, ei }; };
   $('#re-name').oninput = (e) => { r.name = e.target.value; };
   $('#re-mode').querySelectorAll('button').forEach((b) => {
     b.onclick = () => {
@@ -254,73 +255,109 @@ function drawRoutineEditor(keepScroll = false) {
       redraw();
     };
   });
-  body.querySelectorAll('[data-day]').forEach((b) => { b.onclick = () => { rtDraft.day = +b.dataset.day; rtDraft.open = -1; redraw(); }; });
   $('#re-addday').onclick = () => {
     r.days.push({ id: uid(), name: `${r.days.length + 1}日目`, dows: [], exs: [] });
-    rtDraft.day = r.days.length - 1; rtDraft.open = -1; redraw();
+    rtDraft.open = ''; redraw();
+    setTimeout(() => body.querySelector('.rt-day:last-of-type')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30);
   };
-  if (d) {
-    $('#re-dname').oninput = (e) => { d.name = e.target.value; const tab = body.querySelector(`[data-day="${di}"]`); if (tab) tab.firstChild.textContent = e.target.value || '名前なし'; };
-    const moveDay = (to) => { [r.days[di], r.days[to]] = [r.days[to], r.days[di]]; rtDraft.day = to; redraw(); };
-    if ($('#re-dleft')) { $('#re-dleft').onclick = () => di > 0 && moveDay(di - 1); $('#re-dright').onclick = () => di < r.days.length - 1 && moveDay(di + 1); }
-    $('#re-ddel').onclick = () => {
-      if (d.exs.length && !confirm(`「${d.name || 'この日'}」を削除しますか？`)) return;
-      r.days.splice(di, 1); rtDraft.open = -1; redraw();
+  body.querySelectorAll('[data-dname]').forEach((inp) => { inp.oninput = () => { r.days[+inp.dataset.dname].name = inp.value; }; });
+  body.querySelectorAll('[data-dmove]').forEach((b) => {
+    b.onclick = () => {
+      const [di, dlt] = b.dataset.dmove.split(':').map(Number);
+      const to = di + dlt;
+      if (to < 0 || to >= r.days.length) return;
+      [r.days[di], r.days[to]] = [r.days[to], r.days[di]];
+      rtDraft.open = ''; redraw();
     };
-    body.querySelectorAll('[data-dow]').forEach((b) => {
-      b.onclick = () => {
-        const k = +b.dataset.dow;
-        d.dows = (d.dows || []).includes(k) ? d.dows.filter((x) => x !== k) : [...(d.dows || []), k].sort();
-        // 同じ曜日は1つの日にだけ割り当てる
-        if (d.dows.includes(k)) r.days.forEach((o, oi) => { if (oi !== di) o.dows = (o.dows || []).filter((x) => x !== k); });
-        redraw();
-      };
-    });
-    body.querySelectorAll('[data-open]').forEach((b) => { b.onclick = () => { const i = +b.dataset.open; rtDraft.open = rtDraft.open === i ? -1 : i; redraw(); }; });
-    body.querySelectorAll('[data-exdel]').forEach((b) => { b.onclick = () => { d.exs.splice(+b.dataset.exdel, 1); rtDraft.open = -1; redraw(); }; });
-    body.querySelectorAll('[data-exswap]').forEach((b) => {
-      b.onclick = () => {
-        const e = d.exs[+b.dataset.exswap];
-        openStrengthPicker({
-          title: `${e.ex} を入れ替え`,
-          part: exInfo(e.ex).part,
-          inUse: new Set(d.exs.map((x) => x.ex)),
-          onPick: (name) => {
-            const fresh = newRoutineEx(name);
-            // 記録のしかたが同じなら、セット数と目標はそのまま
-            const keep = exInfo(name).kind === exInfo(e.ex).kind;
-            Object.assign(e, keep ? { ex: name } : { ...fresh, sets: e.sets });
-            drawRoutineEditor(true);
-          },
-          back: () => drawRoutineEditor(true),
-        });
-      };
-    });
-    body.querySelectorAll('[data-sets]').forEach((b) => {
-      b.onclick = () => { const [ei, dlt] = b.dataset.sets.split(':').map(Number); const e = d.exs[ei]; e.sets = Math.min(10, Math.max(1, e.sets + dlt)); redraw(); };
-    });
-    for (const key of ['rmin', 'rmax', 'step']) {
-      body.querySelectorAll(`[data-${key}]`).forEach((inp) => {
-        inp.oninput = () => {
-          const e = d.exs[+inp.dataset[key]];
-          e[key] = num(inp.value);
-          inp.closest('.rt-ex').querySelector('.rt-extoggle small').textContent = exSummary(e);
-        };
-      });
-    }
-    makeSortable(body, '.rt-ex', (from, to) => {
-      d.exs.splice(to, 0, d.exs.splice(from, 1)[0]);
-      rtDraft.open = -1; redraw();
-    });
-    $('#re-addex').onclick = () => {
+  });
+  body.querySelectorAll('[data-ddel]').forEach((b) => {
+    b.onclick = () => {
+      const di = +b.dataset.ddel, d = r.days[di];
+      if (d.exs.length && !confirm(`「${d.name || 'この日'}」を削除しますか？`)) return;
+      r.days.splice(di, 1); rtDraft.open = ''; redraw();
+    };
+  });
+  body.querySelectorAll('[data-dow]').forEach((b) => {
+    b.onclick = () => {
+      const [di, k] = b.dataset.dow.split(':').map(Number);
+      const d = r.days[di];
+      d.dows = (d.dows || []).includes(k) ? d.dows.filter((x) => x !== k) : [...(d.dows || []), k].sort();
+      // 同じ曜日は1つの日にだけ割り当てる
+      if (d.dows.includes(k)) r.days.forEach((o, oi) => { if (oi !== di) o.dows = (o.dows || []).filter((x) => x !== k); });
+      redraw();
+    };
+  });
+  body.querySelectorAll('[data-open]').forEach((b) => { b.onclick = () => { rtDraft.open = rtDraft.open === b.dataset.open ? '' : b.dataset.open; redraw(); }; });
+  body.querySelectorAll('[data-exdel]').forEach((b) => {
+    b.onclick = () => { const { d, ei } = at(b.dataset.exdel); d.exs.splice(ei, 1); rtDraft.open = ''; redraw(); };
+  });
+  body.querySelectorAll('[data-exswap]').forEach((b) => {
+    b.onclick = () => {
+      const { d, e } = at(b.dataset.exswap);
       openStrengthPicker({
-        inUse: new Set(d.exs.map((e) => e.ex)),
-        part: d.exs.length ? exInfo(d.exs[d.exs.length - 1].ex).part : null,
-        onPick: (name) => { d.exs.push(newRoutineEx(name)); drawRoutineEditor(true); },
+        title: `${e.ex} を入れ替え`,
+        part: exInfo(e.ex).part,
+        inUse: new Set(d.exs.map((x) => x.ex)),
+        onPick: (name) => {
+          const fresh = newRoutineEx(name);
+          // 記録のしかたが同じなら、セット数と目標はそのまま
+          const keep = exInfo(name).kind === exInfo(e.ex).kind;
+          Object.assign(e, keep ? { ex: name } : { ...fresh, sets: e.sets });
+          drawRoutineEditor(true);
+        },
         back: () => drawRoutineEditor(true),
       });
     };
-  }
+  });
+  // −／＋
+  body.querySelectorAll('[data-stp]').forEach((b) => {
+    b.onclick = () => {
+      const parts = b.dataset.stp.split(':');
+      const { e } = at(`${parts[0]}:${parts[1]}`);
+      const field = parts[2], dlt = +parts[3];
+      const unit = field !== 'sets' && exInfo(e.ex).kind === 'sec' ? 5 : 1;
+      const [lo, hi] = STP_LIMIT[field];
+      e[field] = Math.min(hi, Math.max(lo, (e[field] || (field === 'sets' ? 3 : 0)) + dlt * unit));
+      // 下限と上限が逆にならないように
+      if (field === 'rmin' && e.rmax && e.rmin > e.rmax) e.rmax = e.rmin;
+      if (field === 'rmax' && e.rmin && e.rmax < e.rmin) e.rmin = e.rmax;
+      redraw();
+    };
+  });
+  // 数字を直接打つ
+  body.querySelectorAll('[data-val]').forEach((inp) => {
+    inp.onfocus = () => inp.select();
+    inp.oninput = () => {
+      const parts = inp.dataset.val.split(':');
+      const { e } = at(`${parts[0]}:${parts[1]}`);
+      const v = num(inp.value);
+      const [lo, hi] = STP_LIMIT[parts[2]];
+      e[parts[2]] = v > 0 ? Math.min(hi, Math.max(lo, Math.round(v))) : (parts[2] === 'sets' ? 1 : null);
+      inp.closest('.rt-ex').querySelector('.rt-extoggle small').textContent = exSummary(e);
+    };
+  });
+  body.querySelectorAll('[data-step]').forEach((b) => {
+    b.onclick = () => { const parts = b.dataset.step.split(':'); at(`${parts[0]}:${parts[1]}`).e.step = +parts[2]; redraw(); };
+  });
+  body.querySelectorAll('[data-list]').forEach((list) => {
+    const d = r.days[+list.dataset.list];
+    makeSortable(list, '.rt-ex', (from, to) => {
+      d.exs.splice(to, 0, d.exs.splice(from, 1)[0]);
+      rtDraft.open = ''; redraw();
+    });
+  });
+  body.querySelectorAll('[data-addex]').forEach((b) => {
+    b.onclick = () => {
+      const d = r.days[+b.dataset.addex];
+      openStrengthPicker({
+        inUse: new Set(d.exs.map((e) => e.ex)),
+        part: d.exs.length ? exInfo(d.exs[d.exs.length - 1].ex).part : null,
+        multi: true,
+        onPickMany: (names) => { d.exs.push(...names.map(newRoutineEx)); rtDraft.open = ''; drawRoutineEditor(true); },
+        back: () => drawRoutineEditor(true),
+      });
+    };
+  });
   const discard = () => {
     const changed = rtDraft.isNew || JSON.stringify(r) !== rtDraft.orig;
     if (changed && !confirm(rtDraft.isNew ? '作るのをやめますか？（保存されません）' : '変更を保存せずに閉じますか？')) return;
@@ -351,5 +388,44 @@ function drawRoutineEditor(keepScroll = false) {
     if (rtDraft.isNew) state.routineId = r.id;
     const wasNew = rtDraft.isNew;
     rtDraft = null; save(); closeSheet(); render(); toast(wasNew ? 'ルーティンができました' : '保存しました');
+  };
+}
+
+/* ---------- 筋トレのあと：今日の内容でルーティンを直すか ----------
+   種目の追加・外した・入れ替え・順番・セット数の違いを見る（重さと回数は記録から次回に出るので見ない） */
+function routineChanges(a) {
+  const r = (state.routines || []).find((x) => x.id === a.rid);
+  const d = r && r.days.find((x) => x.id === a.rday);
+  if (!d) return null;
+  const today = a.items.map((it) => ({ ex: it.ex, sets: it.sets.length }));
+  const was = d.exs.map((e) => e.ex), now = today.map((t) => t.ex);
+  const lines = [];
+  const added = now.filter((n) => !was.includes(n)), removed = was.filter((n) => !now.includes(n));
+  if (added.length) lines.push(`足した種目：${added.join('・')}`);
+  if (removed.length) lines.push(`外した種目：${removed.join('・')}`);
+  for (const t of today) {
+    const o = d.exs.find((e) => e.ex === t.ex);
+    if (o && o.sets !== t.sets) lines.push(`${t.ex}：${o.sets}→${t.sets}セット`);
+  }
+  // 両方にある種目どうしで、並びが変わったか
+  if (now.filter((n) => was.includes(n)).join('|') !== was.filter((n) => now.includes(n)).join('|')) lines.push('種目の順番');
+  if (!lines.length) return null;
+  return { r, d, today, lines };
+}
+function openRoutineUpdate(ch) {
+  openSheet(`
+    <div class="sheet-title"><h3>ルーティンも直しますか？</h3><button class="iconbtn" id="close">${ic('x')}</button></div>
+    <p class="hint" style="margin-top:0">今日の内容が「${esc(ch.r.name)}」の「${esc(ch.d.name)}」と違います。</p>
+    <ul class="rt-changes">${ch.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
+    <div class="hint">直すと、次から今日の種目・順番・セット数で始まります。目標回数などの設定は、残っている種目はそのままです。</div>
+    <div class="btnrow"><button class="btn ghost" id="ru-keep">このまま</button><button class="btn primary" id="ru-ok">ルーティンを直す</button></div>`, { short: true });
+  $('#close').onclick = closeSheet;
+  $('#ru-keep').onclick = closeSheet;
+  $('#ru-ok').onclick = () => {
+    ch.d.exs = ch.today.map((t) => {
+      const o = ch.d.exs.find((e) => e.ex === t.ex);
+      return o ? { ...o, sets: t.sets } : { ...newRoutineEx(t.ex), sets: t.sets };
+    });
+    save(); closeSheet(); render(); toast('ルーティンを直しました');
   };
 }
