@@ -6,12 +6,16 @@
 const STORE_KEY = 'calorie-tracker-v1';
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const KCAL_PER_KG = 7200;
-// 目標体重へのペース（1日の差 kcal）。減量は help の表（−250/−500/−750）と同じ
+// 目標体重へのペース。減量は維持カロリーの割合（体の小さい人ほど減らす量も小さく）、増量は1日の上乗せ kcal
 const PACES = {
-  slow: { label: 'ゆっくり', loss: 250, gain: 150 },
-  normal: { label: 'ふつう', loss: 500, gain: 300 },
-  fast: { label: '早め', loss: 750, gain: 500 },
+  slow: { label: 'ゆっくり', lossPct: 0.10, gain: 150 },
+  normal: { label: 'ふつう', lossPct: 0.15, gain: 300 },
+  fast: { label: '早め', lossPct: 0.20, gain: 500 },
 };
+// 減量中に食べる量の下限。医師などの指導なしで続ける目安として、よく使われる線（女性1,200／男性1,500）。
+// 基礎代謝のほうが高ければ基礎代謝
+const MIN_INTAKE = { female: 1200, male: 1500 };
+function intakeFloor(bmrKcal) { return Math.max(bmrKcal, MIN_INTAKE[state.profile.sex] || MIN_INTAKE.male); }
 
 // データの形の版。形を変えたら上げて、migrate に古い形からの直し方を足す
 const SCHEMA_VERSION = 2;
@@ -227,19 +231,27 @@ function targets(date) {
   const warnings = [];
 
   // 目標体重まで 0.5kg 以上あれば、選んだペースで1日の差を決める
-  if (p.goalWeight) {
-    const diff = w - p.goalWeight;
-    if (Math.abs(diff) >= 0.5) {
-      const pace = PACES[p.pace] || PACES.normal;
-      deficit = diff > 0 ? pace.loss : -pace.gain;
-      daysLeft = Math.ceil((Math.abs(diff) * KCAL_PER_KG) / Math.abs(deficit));
-    }
+  const diff = p.goalWeight ? w - p.goalWeight : 0;
+  if (Math.abs(diff) >= 0.5) {
+    const pace = PACES[p.pace] || PACES.normal;
+    deficit = diff > 0 ? maintain * pace.lossPct : -pace.gain;
   }
 
   let intake = maintain - deficit;
-  if (intake < b) {
-    if (deficit > 0) warnings.push('目標摂取が基礎代謝を下回るため、基礎代謝の量に合わせています。');
-    intake = b;
+  if (deficit > 0) {
+    // 下限より下げない。下限に当たったら、実際に減らせる量で目標日を出す
+    const floor = intakeFloor(b);
+    if (intake < floor) {
+      intake = Math.min(maintain, floor);
+      deficit = maintain - intake;
+      warnings.push(deficit > 0
+        ? `食べる量は${fmt(r0(floor))}kcalより下げないようにしています。早く減らしたいときは、運動や歩数で消費を増やしてください。`
+        : '今の活動レベルでは、食事だけでは減らせません。運動や歩数で消費を増やすと減っていきます。');
+    }
+  }
+  if (deficit !== 0) daysLeft = Math.ceil((Math.abs(diff) * KCAL_PER_KG) / Math.abs(deficit));
+  if (p.goalWeight && p.goalWeight / (p.heightCm / 100) ** 2 < 18.5) {
+    warnings.push(`目標体重（BMI ${r1(p.goalWeight / (p.heightCm / 100) ** 2)}）は「やせ」の範囲です。BMI 18.5以上（${r1(18.5 * (p.heightCm / 100) ** 2)}kg以上）を目安にしてください。`);
   }
 
   const protein = w * (p.proteinPerKg || 1.6);

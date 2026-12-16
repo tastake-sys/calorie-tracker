@@ -13,37 +13,43 @@ const HELP = {
     const cur = r0(t.deficit);
     let verdict = '';
     if (cur <= 0) verdict = '今は減量の設定になっていません（目標体重を入れると、選んだペースで計算します）。';
-    else if (cur < 250) verdict = `今の設定は −${fmt(cur)}kcal/日。ゆるやかなペースです。筋トレで筋肉を増やしながら進めたい人に向いています。`;
-    else if (cur <= Math.max(500, hi)) verdict = `今の設定は −${fmt(cur)}kcal/日。おすすめの範囲です。`;
-    else if (cur <= 1000) verdict = `今の設定は −${fmt(cur)}kcal/日。やや速いペースです。続けるのがつらければペースを「ふつう」にしてください。`;
-    else verdict = `今の設定は −${fmt(cur)}kcal/日。速すぎます。筋肉が落ちてリバウンドしやすいので、ペースを落としてください。`;
+    else {
+      // 維持カロリーに対する割合で判断する（体の大きさで kcal の目安が変わるため）
+      const pct = Math.round((cur / t.maintain) * 100);
+      const head = `今の設定は −${fmt(cur)}kcal/日（維持の${pct}%）。`;
+      if (pct < 12) verdict = head + 'ゆるやかなペースです。筋トレで筋肉を増やしながら進めたい人に向いています。';
+      else if (pct <= 20) verdict = head + 'おすすめの範囲です。';
+      else if (pct <= 25) verdict = head + 'やや速いペースです。続けるのがつらければペースを「ふつう」にしてください。';
+      else verdict = head + '速すぎます。筋肉が落ちてリバウンドしやすいので、ペースを落としてください。';
+    }
     return {
       title: '1日どれくらい減らせばいい？',
       html: `
-        <p class="lead">一般的な目安は <b>1日 −300〜−500kcal</b> です。</p>
+        <p class="lead">一般的な目安は <b>維持カロリーの10〜20%</b> を減らすことです。</p>
         <div class="help-box">${verdict}</div>
         <h4>理由</h4>
         <ul>
           <li>体脂肪1kg ≒ 7,200kcal。1日−500kcalで1か月に約2kg減ります。</li>
+          <li>体の小さい人は維持カロリーも少ないので、決まった量ではなく<b>割合</b>で減らすほうが無理がありません。</li>
           <li>筋肉を落とさないペースは<b>1週間に体重の0.5〜1%</b>。体重${r1(w)}kgの場合、週${r1(w * 0.005)}〜${r1(w * 0.01)}kg＝<b>1日 −${fmt(lo)}〜−${fmt(hi)}kcal</b>です。</li>
         </ul>
         <table class="help-table">
-          <tr><th>1日の差</th><th>1か月</th><th>向いている人</th></tr>
-          <tr><td>−250<br><small>ゆっくり</small></td><td>約1kg</td><td>無理なく長く続けたい</td></tr>
-          <tr class="hl"><td>−500<br><small>ふつう</small></td><td>約2kg</td><td>標準。迷ったらここ</td></tr>
-          <tr><td>−750<br><small>早め</small></td><td>約3kg</td><td>体重が多めの人。短期間だけ</td></tr>
-          <tr><td>−1,000〜</td><td>4kg〜</td><td>おすすめしない</td></tr>
+          <tr><th>ペース</th><th>あなたの場合</th><th>向いている人</th></tr>
+          <tr><td>ゆっくり<br><small>維持の10%</small></td><td>−${fmt(r0(t.maintain * 0.10))}kcal</td><td>無理なく長く続けたい</td></tr>
+          <tr class="hl"><td>ふつう<br><small>維持の15%</small></td><td>−${fmt(r0(t.maintain * 0.15))}kcal</td><td>標準。迷ったらここ</td></tr>
+          <tr><td>早め<br><small>維持の20%</small></td><td>−${fmt(r0(t.maintain * 0.20))}kcal</td><td>体重が多めの人。短期間だけ</td></tr>
         </table>
         <h4>守ること</h4>
         <ul>
-          <li>食べる量を基礎代謝（${fmt(t.bmr)}kcal）より下げない。アプリは自動でこれより下げません。</li>
+          <li>食べる量を<b>${fmt(r0(intakeFloor(t.bmr)))}kcal</b>より下げない（基礎代謝と、女性1,200／男性1,500kcalの高いほう）。アプリは自動でこれより下げません。下げられない分は、運動や歩数で差をつけます。</li>
+          <li>1日1,000kcalを下回ると、たんぱく質やビタミンが足りなくなりやすくなります。</li>
           <li>たんぱく質をしっかりとる（体重1kgあたり1.2〜1.6g）。</li>
           <li>筋トレを続けると、減るのが脂肪中心になります。</li>
           <li>体重は水分で日に1〜2kg上下します。グラフの7日平均で判断してください。</li>
         </ul>
         <button class="linkbtn" data-info="adapt">減らしすぎると代謝が落ちる、とは？ ›</button>
         <h4>このアプリでの設定</h4>
-        <p>設定の「目標体重」と「ペース」で決まります（ゆっくり −250／ふつう −500／早め −750kcal）。目標体重に着く目安の時期は、設定画面の上に出ます。</p>
+        <p>設定の「目標体重」と「ペース」で決まります（ゆっくり 10%／ふつう 15%／早め 20%）。目標体重に着く目安の時期は、設定画面の上に出ます。</p>
         <p class="note">持病がある人、薬を飲んでいる人、妊娠中の人は、医師に相談してから進めてください。</p>`,
     };
   },
