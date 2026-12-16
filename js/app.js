@@ -1444,6 +1444,8 @@ function importData(e) {
 /* =========================================================
    起動
    ========================================================= */
+// iPhone の Safari は、これが無いと「押している間」の見た目（:active）を出さない
+document.addEventListener('touchstart', () => {}, { passive: true });
 document.querySelectorAll('.tabbar button').forEach((b) => { b.onclick = () => setTab(b.dataset.tab); });
 
 // アプリを開いたまま日付が変わったら「今日」に追従する
