@@ -1,0 +1,9 @@
+{
+  "appId": "com.tastakesys.tabetore",
+  "appName": "たべトレ",
+  "webDir": "www",
+  "ios": {
+    "contentInset": "never"
+  },
+  "backgroundColor": "#121212"
+}

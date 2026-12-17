@@ -841,9 +841,10 @@ function pieSvg(ps, size, hole = 0.45) {
   return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${segs}${hole ? `<circle cx="${r}" cy="${r}" r="${r * hole}" fill="var(--card)"/>` : ''}</svg>`;
 }
 // 収支が目標どおりか（目標の差から±100kcalまでは目標どおり。維持なら±200kcal）
+// 減量中は、食べた量が下限（intakeFloor）を100kcal以上下回った日は「減らしすぎ」として目標どおりに数えない
 function balanceOk(s) {
   const goal = -s.t.deficit;
-  if (s.t.deficit > 0) return s.balance <= goal + 100;
+  if (s.t.deficit > 0) return s.balance <= goal + 100 && s.intake >= intakeFloor(s.t.bmr) - 100;
   if (s.t.deficit < 0) return s.balance >= goal - 100;
   return Math.abs(s.balance) <= 200;
 }
@@ -881,7 +882,7 @@ function calendarCardHtml() {
       <div><span>収支の合計</span><b class="${tot > 0 ? 'pos' : 'neg'}">${nBal ? sgn(r0(tot)) : '—'}</b>${nBal ? `<small>脂肪にして約${r1(Math.abs(tot) / KCAL_PER_KG)}kg${tot > 0 ? '増' : '減'}</small>` : ''}</div>
       <div><span>目標どおり</span><b>${nBal ? `${nOk}／${nBal}日` : '—'}</b></div>
     </div>
-    <div class="hint">数字はその日の収支（食べた量 − 使った量）。<span class="cal-bal ok">緑</span>は目標どおり、<span class="cal-bal ng">赤</span>は目標に届かなかった日。円は筋トレした部位のセット数の割合です。日付を押すと内訳が出ます。</div>
+    <div class="hint">数字はその日の収支（食べた量 − 使った量）。<span class="cal-bal ok">緑</span>は目標どおり、<span class="cal-bal ng">赤</span>は目標から外れた日（食べすぎ、または減量中に食べる量が少なすぎた日）。円は筋トレした部位のセット数の割合です。日付を押すと内訳が出ます。</div>
   </div>`;
 }
 function bindCalendarCard() {

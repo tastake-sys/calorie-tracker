@@ -1,0 +1,17 @@
+{
+  "name": "tabetore",
+  "private": true,
+  "version": "1.0.0",
+  "description": "たべトレ（iPhone / Android アプリ版の包み）",
+  "scripts": {
+    "build": "node tools/build-www.mjs",
+    "ios": "node tools/build-www.mjs && npx cap sync ios"
+  },
+  "dependencies": {
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/ios": "^9.2.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.0"
+  }
+}

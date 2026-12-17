@@ -5,3 +5,5 @@ data/shops/raw/
 data/shops/pdf/
 __pycache__/
 data/foods/src/
+node_modules/
+www/

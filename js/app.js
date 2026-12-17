@@ -1288,7 +1288,7 @@ function profileForm(p) {
         <div><label>目標体重 (kg)</label><input type="number" inputmode="decimal" step="0.1" id="p-goal" value="${p.goalWeight ?? ''}" placeholder="任意"></div>
         <div><label>ペース ${state.profile ? infoBtn('deficit') : ''}</label><select id="p-pace">${Object.entries(PACES).map(([k, v]) => `<option value="${k}" ${(p.pace || 'normal') === k ? 'selected' : ''}>${v.label}${k === 'normal' ? '（おすすめ）' : ''}</option>`).join('')}</select></div>
       </div>
-      <div class="hint">1日の差：減らすときは ゆっくり −250／ふつう −500／早め −750kcal、増やすときは +150／+300／+500kcal。到着の目安日は設定画面の上に出ます。</div>
+      <div class="hint">1日の差：減らすときは維持カロリーの ${Object.values(PACES).map((v) => `${v.label} −${Math.round(v.lossPct * 100)}%`).join('／')}、増やすときは ${Object.values(PACES).map((v) => `+${v.gain}`).join('／')}kcal。食べる量は ${fmt(MIN_INTAKE.female)}kcal（女性）／${fmt(MIN_INTAKE.male)}kcal（男性）より下げません（基礎代謝のほうが多ければ基礎代謝まで）。到着の目安日は設定画面の上に出ます。</div>
       <div><label>たんぱく質の目標（体重1kgあたりのg）${state.profile ? infoBtn('pfc') : ''}</label><input type="number" inputmode="decimal" step="0.1" id="p-protein" value="${p.proteinPerKg ?? 1.6}"></div>
       <div class="hint">目安: 健康維持 1.0、減量中 1.2〜1.6、筋トレ中 1.6〜2.0</div>
     </div>`;
@@ -1479,7 +1479,8 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+// アプリ版（Capacitor）ではファイルが端末内にあるので、オフライン用キャッシュは使わない
+if ('serviceWorker' in navigator && location.protocol !== 'file:' && !window.Capacitor) {
   navigator.serviceWorker.register('sw.js').catch((e) => console.warn('SW', e));
 }
 
