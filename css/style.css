@@ -57,7 +57,12 @@ html, body {
   font-size: 15px;
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
+  /* 長押しで文字が選ばれたり、メニューが出たりしないように（アプリらしく） */
+  -webkit-user-select: none; user-select: none;
+  -webkit-touch-callout: none;
 }
+/* 入力欄の中だけは、選んだりコピーしたりできるようにする */
+input, textarea, [contenteditable] { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 
 button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; }

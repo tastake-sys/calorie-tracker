@@ -19,11 +19,28 @@ class TabetoreViewController: CAPBridgeViewController {
         // スクロールの端で「ビョーン」と跳ね返る動き（Capacitor は初期設定で止めている）
         webView?.scrollView.bounces = true
         webView?.scrollView.alwaysBounceVertical = true
+        // キーボードの上に出る「∧ ∨ ✓」の帯（Web ページ用）を出さない
+        hideKeyboardAccessoryBar()
         // alert / confirm のボタンを日本語に（Capacitor は「Ok」「Cancel」で固定）
         if let webView = webView {
             let d = JapaneseDialogs(original: webView.uiDelegate, host: self)
             dialogs = d  // uiDelegate は弱い参照なので、ここで持っておく
             webView.uiDelegate = d
+        }
+    }
+}
+
+/// 入力欄の「帯」を返す部分を「何も返さない」に置き換える（アプリ全体で1回だけ）
+private var accessoryBarHidden = false
+private func hideKeyboardAccessoryBar() {
+    guard !accessoryBarHidden else { return }
+    accessoryBarHidden = true
+    let noBar: @convention(block) (AnyObject) -> UIView? = { _ in nil }
+    let imp = imp_implementationWithBlock(noBar)
+    for name in ["WKContentView", "UIWebBrowserView"] {
+        if let cls = NSClassFromString(name),
+           let m = class_getInstanceMethod(cls, #selector(getter: UIResponder.inputAccessoryView)) {
+            method_setImplementation(m, imp)
         }
     }
 }

@@ -209,6 +209,7 @@ function tickRest() {
     save();
     bar.hidden = true;
     beep();
+    haptic('warning');
     toast('休憩終了！次のセットへ');
     return;
   }
@@ -469,6 +470,7 @@ function bindActive() {
         if (s.r == null) s.r = num(row.querySelector('[data-r]').placeholder);
         if (!(s.r > 0)) { toast(exInfo(a.items[i].ex).kind === 'sec' ? '秒数を入れてください' : '回数を入れてください'); return; }
         s.done = true;
+        haptic('light');
         save();
         render();
         startRest();
@@ -751,7 +753,7 @@ function openFinishSheet() {
     const ch = a.rid ? routineChanges(a) : null;
     state.active = null;
     save(); closeSheet(); render();
-    toast(`記録しました（−${fmt(rec.kcal)}kcal）`);
+    haptic('success'); toast(`記録しました（−${fmt(rec.kcal)}kcal）`);
     // ルーティンと違うことをしていたら、ルーティンも直すか聞く
     if (ch) setTimeout(() => openRoutineUpdate(ch), 350);
   };
@@ -1101,7 +1103,7 @@ function openCardioForm(actKey, entry) {
     const rec = { type: 'cardio', id: entry ? entry.id : uid(), act: actKey, min: e.min, km: e.km || null, incline: e.incline || null, watts: e.watts || null, hr: e.hr || null, kcal: r0(r.kcal), method: r.method };
     d.workouts = entry ? d.workouts.map((x) => (x.id === entry.id ? rec : x)) : [...(d.workouts || []), rec];
     save(); closeSheet(); render();
-    toast(entry ? '保存しました' : `${act.name}を記録しました（−${fmt(rec.kcal)}kcal）`);
+    haptic('success'); toast(entry ? '保存しました' : `${act.name}を記録しました（−${fmt(rec.kcal)}kcal）`);
   };
   calc();
 }

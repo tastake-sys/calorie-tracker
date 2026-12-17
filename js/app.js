@@ -107,7 +107,7 @@ function save() {
   } catch (e) {
     console.error(e);
     // 保存できないまま入力を続けると、更新したときに消えてしまうので知らせる
-    if (!saveWarned) { saveWarned = true; alert('この端末に保存できませんでした。プライベートブラウズや「すべてのCookieをブロック」の設定を確認してください。'); }
+    if (!saveWarned) { saveWarned = true; alert(window.Capacitor ? 'この端末に保存できませんでした。iPhone の空き容量を確認して、アプリを開き直してください。' : 'この端末に保存できませんでした。プライベートブラウズや「すべてのCookieをブロック」の設定を確認してください。'); }
   }
 }
 // 別のタブや、しばらく裏にあった画面が古い中身のまま保存して、新しい記録を上書きしないように、
@@ -232,6 +232,16 @@ function norm(s) {
 }
 
 // undo を渡すと「元に戻す」ボタン付きで少し長く出す
+// iPhone の軽い振動（触覚フィードバック）。アプリ版だけで動き、Web 版では何もしない
+function haptic(kind) {
+  const H = window.Capacitor?.isNativePlatform?.() ? window.Capacitor.Plugins.Haptics : null;
+  if (!H) return;
+  const p = kind === 'success' ? H.notification({ type: 'SUCCESS' })
+    : kind === 'warning' ? H.notification({ type: 'WARNING' })
+    : H.impact({ style: kind === 'medium' ? 'MEDIUM' : 'LIGHT' });
+  p?.catch?.(() => {});
+}
+
 function toast(msg, undo) {
   const t = $('#toast');
   t.textContent = msg;
@@ -578,7 +588,7 @@ function openBodyInput(kind) {
     save(); closeSheet(); render();
   };
   $('#close').onclick = closeSheet;
-  $('#bi-ok').onclick = () => { store(num(inp.value)); if (isW && num(inp.value)) toast('体重を記録しました'); };
+  $('#bi-ok').onclick = () => { store(num(inp.value)); if (isW && num(inp.value)) { haptic('success'); toast('体重を記録しました'); } };
   inp.onkeydown = (e) => { if (e.key === 'Enter') $('#bi-ok').click(); };
   if (cur != null) $('#bi-clear').onclick = () => store(null);
 }
@@ -931,7 +941,7 @@ function openFoodPicker(meal) {
       }
       const n = pick.cart.length;
       save(); closeSheet(); render();
-      toast(`${n}品を追加しました`);
+      haptic('success'); toast(`${n}品を追加しました`);
     };
   };
 
@@ -1050,7 +1060,7 @@ function openAmount({ food, meal, entry }) {
       if (rec.key) state.recent = [rec.key, ...state.recent.filter((x) => x !== rec.key)].slice(0, 30);
     }
     save(); closeSheet(); render();
-    toast(entry ? '保存しました' : `${name}を追加しました`);
+    haptic('success'); toast(entry ? '保存しました' : `${name}を追加しました`);
   };
   draw();
 }
@@ -1199,7 +1209,7 @@ function upsertExercise(rec, isEdit) {
   if (isEdit) dd.exercises = dd.exercises.map((e) => (e.id === rec.id ? rec : e));
   else dd.exercises.push(rec);
   save(); closeSheet(); render();
-  toast(isEdit ? '保存しました' : `${rec.name}を追加しました`);
+  haptic('success'); toast(isEdit ? '保存しました' : `${rec.name}を追加しました`);
 }
 function deleteExercise(id) {
   const dd = day(ui.date, true);
@@ -1538,7 +1548,7 @@ function importData(e) {
       const next = migrate(data);
       if (!confirm('バックアップの内容で今のデータを置き換えます。よろしいですか？')) return;
       state = next; snapDays(); loadError = null;
-      save(); render(); toast('読み込みました');
+      save(); render(); haptic('success'); toast('読み込みました');
     } catch (err) {
       toast('読み込めませんでした: ' + err.message);
     }
