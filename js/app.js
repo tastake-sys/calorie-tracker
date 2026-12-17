@@ -99,6 +99,8 @@ function save() {
     return;
   }
   stampDays();
+  state.savedAt = Date.now();
+  saveFile();
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify(state));
     saveWarned = false;
@@ -117,6 +119,77 @@ function reloadState() {
 addEventListener('storage', (e) => { if (e.key === STORE_KEY) reloadState(); });
 addEventListener('pageshow', (e) => { if (e.persisted) reloadState(); });
 navigator.storage?.persist?.().catch(() => {});
+
+/* ---------- アプリ版：端末内のファイルに保存する ----------
+   localStorage は iPhone の空きが少ないと消されることがあるので、アプリ版では
+   アプリ専用のファイル（Library フォルダ。消されず、iCloud バックアップにも入る）を正とする。
+   書いている途中で落ちても前の記録が残るよう、2つのファイルに交互に書き、読むときは新しいほうを使う。
+   localStorage は速く読むための控えとして今までどおり書く。 */
+const FS = window.Capacitor?.isNativePlatform?.() ? window.Capacitor.Plugins.Filesystem : null;
+const FILE_SLOTS = ['tabetore-data-a.json', 'tabetore-data-b.json'];
+let fileSlot = 0;          // 次に書くファイル
+let fileTimer = null;
+let fileQueue = Promise.resolve();
+let fileWarned = false;
+let fileReady = false;     // 起動時の読み込みが終わるまでは書かない（古い中身で上書きしないため）
+
+async function readSlot(path) {
+  try {
+    const r = await FS.readFile({ path, directory: 'LIBRARY', encoding: 'utf8' });
+    return { path, raw: r.data, data: JSON.parse(r.data) };
+  } catch (e) {
+    return null; // 無い・読めないファイルは使わない
+  }
+}
+function writeFileNow() {
+  if (!FS || !fileReady || loadError) return fileQueue;
+  clearTimeout(fileTimer); fileTimer = null;
+  const json = JSON.stringify(state);
+  const path = FILE_SLOTS[fileSlot];
+  fileSlot = 1 - fileSlot;
+  fileQueue = fileQueue.then(() => FS.writeFile({ path, data: json, directory: 'LIBRARY', encoding: 'utf8', recursive: true }))
+    .then(() => { fileWarned = false; })
+    .catch((e) => {
+      console.error('file save', e);
+      if (!fileWarned) { fileWarned = true; alert('記録をファイルに保存できませんでした。端末の空き容量を確認してください。'); }
+    });
+  return fileQueue;
+}
+// 続けて保存されることが多いので少しまとめて書く。画面を閉じるときはすぐ書く
+function saveFile() {
+  if (!FS || !fileReady) return;
+  clearTimeout(fileTimer);
+  fileTimer = setTimeout(writeFileNow, 400);
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && fileTimer) writeFileNow(); });
+
+// 起動時：ファイルと localStorage のうち新しいほうを使う。初めてのときは今の記録をファイルに移す
+async function loadFromFile() {
+  const slots = (await Promise.all(FILE_SLOTS.map(readSlot))).filter(Boolean);
+  slots.sort((a, b) => (b.data.savedAt || 0) - (a.data.savedAt || 0));
+  const best = slots[0];
+  if (best) fileSlot = FILE_SLOTS.indexOf(best.path) === 0 ? 1 : 0; // 新しいほうは残し、古いほうに書く
+  const localAt = state.savedAt || 0;
+  if (best && !loadError && (best.data.savedAt || 0) >= localAt) { // 同じならファイルを正とする（localStorage が消えたときも 0 同士になる）
+    try {
+      state = migrate(best.data); snapDays(); loadError = null;
+      try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* 控えなので失敗してもよい */ }
+    } catch (e) {
+      console.error(e); // 新しい版のアプリのデータなど。今の記録で続けるが、ファイルは上書きしない
+      loadError = e.message;
+    }
+  }
+  fileReady = true;
+  // ファイルがまだ無い（初めて）か、localStorage のほうが新しいときはファイルに書く
+  if (!loadError && (!best || localAt > (best.data.savedAt || 0))) await writeFileNow();
+}
+async function clearFiles() {
+  if (!FS) return;
+  // 書き込みの順番待ちに入れて、消したあとに古い書き込みが残らないようにする
+  clearTimeout(fileTimer); fileTimer = null;
+  fileQueue = fileQueue.then(() => Promise.all(FILE_SLOTS.map((path) => FS.deleteFile({ path, directory: 'LIBRARY' }).catch(() => {}))));
+  return fileQueue;
+}
 
 /* =========================================================
    小物
@@ -1425,6 +1498,7 @@ function renderSettings() {
   $('#reset').onclick = () => {
     if (!confirm('すべての記録とプロフィールを削除します。元に戻せません。よろしいですか？')) return;
     localStorage.removeItem(STORE_KEY);
+    clearFiles();
     state = emptyState(); snapDays(); loadError = null;
     ui.date = todayStr();
     render();
@@ -1484,4 +1558,8 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:' && !window.Cap
   navigator.serviceWorker.register('sw.js').catch((e) => console.warn('SW', e));
 }
 
-render();
+if (FS) {
+  loadFromFile().catch((e) => { console.error(e); fileReady = true; }).finally(() => render());
+} else {
+  render();
+}
