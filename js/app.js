@@ -584,6 +584,7 @@ function openBodyInput(kind) {
     const dd = day(ui.date, true);
     if (isW) dd.weight = val && val > 20 && val < 400 ? r1(val) : null;
     else dd.steps = val && val > 0 ? r0(val) : null;
+    if (dd.src) { delete dd.src[kind]; if (!Object.keys(dd.src).length) delete dd.src; }
     cleanupDay(ui.date);
     save(); closeSheet(); render();
   };
@@ -1455,6 +1456,15 @@ function renderSettings() {
         </div>`).join('') : '<div class="empty">食事の「手入力」で保存した食品がここに並びます</div>'}
     </div>
 
+    ${HEALTH ? `<div class="card">
+      <h2>ヘルスケア</h2>
+      <div class="list-row">
+        <div><div>歩数と体重を読み込む</div><div class="hint" style="margin:0">${state.health?.on ? '開くたびに直近2週間ぶんを読み込みます。手で入れた値は上書きしません' : 'iPhone の「ヘルスケア」から自動で入ります'}</div></div>
+        <button class="linkbtn" id="health">${state.health?.on ? '今すぐ読む' : '連携する'}</button>
+      </div>
+      ${state.health?.on ? '<div class="list-row"><div>連携をやめる</div><button class="linkbtn" id="health-off">やめる</button></div>' : ''}
+    </div>` : ''}
+
     <div class="card">
       <h2>画面の色</h2>
       <div class="seg" id="theme">${[['dark', '暗い'], ['light', '明るい']].map(([k, l]) => `<button data-k="${k}" class="${getTheme() === k ? 'active' : ''}">${l}</button>`).join('')}</div>
@@ -1487,6 +1497,18 @@ function renderSettings() {
 
   $('#feedback').onclick = openFeedback;
   $('#theme').querySelectorAll('button').forEach((b) => { b.onclick = () => { setTheme(b.dataset.k); render(); }; });
+  if ($('#health')) $('#health').onclick = async () => {
+    if (!state.health?.on) {
+      try { await HEALTH.requestAuth(); } catch (e) { toast('ヘルスケアに連携できませんでした: ' + (e?.message || e)); return; }
+      state.health = { on: true };
+      save(); render();
+    }
+    syncHealth(true);
+  };
+  if ($('#health-off')) $('#health-off').onclick = () => {
+    state.health = { on: false };
+    save(); render(); toast('連携をやめました（読み込んだ値は残ります）');
+  };
   $('#psave').onclick = () => {
     const p = readProfileForm();
     if (!p) return;
@@ -1564,10 +1586,50 @@ function importData(e) {
 document.addEventListener('touchstart', () => {}, { passive: true });
 document.querySelectorAll('.tabbar button').forEach((b) => { b.onclick = () => setTab(b.dataset.tab); });
 
+/* ---------- ヘルスケア（アプリ版だけ）：歩数と体重を読み込む ---------- */
+var HEALTH = window.Capacitor?.isNativePlatform?.() ? (window.Capacitor.Plugins?.TabetoreHealth || null) : null;
+let healthBusy = false;
+async function syncHealth(loud = false) {
+  if (!HEALTH || !state.health?.on) return;
+  if (healthBusy) { if (loud) toast('読み込み中です'); return; }
+  healthBusy = true;
+  try {
+    const to = todayStr();
+    const from = ui.date < addDays(to, -13) ? ui.date : addDays(to, -13);
+    // 返事が来ないまま止まらないよう、15秒で打ち切る
+    const r = await Promise.race([
+      HEALTH.read({ from, to }),
+      new Promise((_, ng) => setTimeout(() => ng(new Error('時間切れ')), 15000)),
+    ]);
+    let changed = false;
+    for (const [dt, v] of Object.entries(r.steps || {})) changed = applyHealth(dt, 'steps', v) || changed;
+    for (const [dt, v] of Object.entries(r.weight || {})) changed = applyHealth(dt, 'weight', v) || changed;
+    if (changed) { save(); render(); }
+    if (loud) toast(changed ? 'ヘルスケアから読み込みました' : '新しい歩数・体重はありませんでした');
+  } catch (e) {
+    console.error(e);
+    if (loud) toast('ヘルスケアを読めませんでした: ' + (e?.message || e));
+  } finally {
+    healthBusy = false;
+  }
+}
+// 手で入れた値は上書きしない。ヘルスケアから入れた値（src が health）だけ新しくする
+function applyHealth(dt, kind, v) {
+  const cur = state.days[dt];
+  if (cur && cur[kind] != null && cur.src?.[kind] !== 'health') return false;
+  const val = kind === 'weight' ? r1(v) : r0(v);
+  if (kind === 'weight' ? !(val > 20 && val < 400) : !(val > 0)) return false;
+  if (cur && cur[kind] === val) return false;
+  const d = day(dt, true);
+  d[kind] = val;
+  d.src = { ...(d.src || {}), [kind]: 'health' };
+  return true;
+}
+
 // アプリを開いたまま日付が変わったら「今日」に追従する
 let lastToday = todayStr();
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') reloadState();
+  if (document.visibilityState === 'visible') { reloadState(); syncHealth(); }
   if (document.visibilityState === 'visible' && todayStr() !== lastToday) {
     if (ui.date === lastToday) ui.date = todayStr();
     lastToday = todayStr();
@@ -1581,7 +1643,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:' && !window.Cap
 }
 
 if (FS) {
-  loadFromFile().catch((e) => { console.error(e); fileReady = true; }).finally(() => render());
+  loadFromFile().catch((e) => { console.error(e); fileReady = true; }).finally(() => { render(); syncHealth(); });
 } else {
   render();
 }
