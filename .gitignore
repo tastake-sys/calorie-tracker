@@ -9,3 +9,7 @@ node_modules/
 www/
 icons/gemini-ideas/
 data/research/
+server/node_modules/
+server/.wrangler/
+server/.dev.vars
+server/src/foods.gen.js

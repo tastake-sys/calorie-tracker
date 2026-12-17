@@ -1,0 +1,12 @@
+// たべトレのサーバー（AI エージェント連携と、アプリのクラウド同期）
+// Mac の中で試す：npm run dev（http://localhost:8787）
+// 公開するとき：Cloudflare のアカウントを作り、KV と D1 を作って下の id を書き換え、MCP_RESOURCE を公開の住所にする
+{
+  "name": "tabetore",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "local-oauth-kv" }],
+  "d1_databases": [{ "binding": "DB", "database_name": "tabetore", "database_id": "local-tabetore", "migrations_dir": "migrations" }],
+  "vars": { "MCP_RESOURCE": "http://localhost:8787/mcp" }
+}
