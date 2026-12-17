@@ -1505,11 +1505,23 @@ function renderSettings() {
   };
 }
 
-function exportData() {
-  const blob = new Blob([JSON.stringify(state, null, 1)], { type: 'application/json' });
+async function exportData() {
+  const json = JSON.stringify(state, null, 1);
+  // アプリ版：一時ファイルに書いて、iPhone の「共有」画面を出す（「ファイル」に保存・AirDrop など）
+  const Share = window.Capacitor?.Plugins?.Share;
+  if (FS && Share) {
+    try {
+      const r = await FS.writeFile({ path: `tabetore-backup-${todayStr()}.json`, data: json, directory: 'CACHE', encoding: 'utf8' });
+      await Share.share({ title: 'たべトレのバックアップ', files: [r.uri] });
+    } catch (e) {
+      if (!/cancel/i.test(e?.message || '')) { console.error(e); toast('書き出せませんでした: ' + (e?.message || e)); }
+    }
+    return;
+  }
+  const blob = new Blob([json], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `calorie-backup-${todayStr()}.json`;
+  a.download = `tabetore-backup-${todayStr()}.json`;
   document.body.appendChild(a);
   a.click();
   a.remove();

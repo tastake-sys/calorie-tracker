@@ -50,6 +50,7 @@
 
 html, body {
   margin: 0;
+  touch-action: manipulation; /* ダブルタップで拡大しない */
   background: var(--bg);
   color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", "Meiryo", sans-serif;
