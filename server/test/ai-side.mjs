@@ -1,0 +1,72 @@
+// AI 役だけを試す：アプリで出した連携コードでつなぎ、食事を記録する
+// 使い方：node test/ai-side.mjs 1234-5678
+// Mac の中で動かしたサーバー（npm run dev）を、最初から最後まで通して試す
+//   アプリ役：登録 → 記録を送る → 連携コードを出す
+//   AI 役：つなぐ（許可ページで連携コードを入れる）→ 食品を探す → 記録する → まとめを見る → 消す
+//   アプリ役：同期して AI の書き込みを受け取る → 受け取ったと返す
+// 使い方：node test/e2e.mjs [http://localhost:8787]
+import { createHash, randomBytes } from 'node:crypto';
+
+const CODE = process.argv[2];
+const BASE = process.argv[3] || 'http://localhost:8787';
+const ok = (cond, msg) => { if (!cond) { console.error('✗ ' + msg); process.exit(1); } console.log('✓ ' + msg); };
+const post = (path, body, token) =>
+  fetch(BASE + path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: JSON.stringify(body ?? {}) })
+    .then(async (r) => ({ status: r.status, body: await r.json() }));
+const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' }).format(new Date());
+
+// ---- AI 役：つなぐ ----
+const redirect = 'http://localhost:9999/callback';
+const cr = await fetch(BASE + '/oauth/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ client_name: 'テストAI', redirect_uris: [redirect], token_endpoint_auth_method: 'none' }) }).then((r) => r.json());
+ok(cr.client_id, 'AI がつなぐ相手として名乗る');
+const verifier = randomBytes(32).toString('base64url');
+const challenge = createHash('sha256').update(verifier).digest('base64url');
+const resource = BASE + '/mcp';
+const q = new URLSearchParams({ response_type: 'code', client_id: cr.client_id, redirect_uri: redirect, code_challenge: challenge, code_challenge_method: 'S256', state: 'xyz', scope: 'mcp:read mcp:write', resource });
+const g = await fetch(BASE + '/authorize?' + q);
+const html = await g.text();
+ok(g.status === 200 && html.includes('テストAI') && html.includes('連携コード'), '許可ページが出る（AI の名前と連携コードの欄）');
+const handle = html.match(/name="handle" value="([^"]+)"/)[1];
+const cookie = (g.headers.getSetCookie?.() || []).map((c) => c.split(';')[0]).join('; ');
+const form = (code) => fetch(BASE + '/authorize?' + q, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Cookie: cookie }, body: new URLSearchParams({ handle, code, decision: 'approve' }) });
+const bad = await form('0000-0000');
+ok(bad.status === 400, '違う連携コードは断られる');
+const good = await form(CODE);
+const loc = good.headers.get('location') || '';
+ok(good.status === 302 && loc.startsWith(redirect) && loc.includes('code='), '正しい連携コードで許可される');
+const authCode = new URL(loc).searchParams.get('code');
+const tk = await fetch(BASE + '/oauth/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'authorization_code', code: authCode, redirect_uri: redirect, client_id: cr.client_id, code_verifier: verifier, resource }) }).then((r) => r.json());
+ok(tk.access_token, 'AI が鍵（アクセストークン）をもらう');
+
+// ---- AI 役：道具を使う ----
+let rpcId = 0;
+async function call(name, args) {
+  const r = await fetch(BASE + '/mcp', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', Authorization: 'Bearer ' + tk.access_token, 'MCP-Protocol-Version': '2025-06-18' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method: 'tools/call', params: { name, arguments: args } }),
+  });
+  const t = await r.text();
+  const line = t.includes('data:') ? t.split('\n').filter((l) => l.startsWith('data:')).map((l) => l.slice(5)).pop() : t;
+  const j = JSON.parse(line);
+  if (j.error) throw new Error(JSON.stringify(j.error));
+  return j.result.content.map((c) => c.text).join('\n');
+}
+const noAuth = await fetch(BASE + '/mcp', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+ok(noAuth.status === 401, '鍵なしで AI の入口に来たら断られる');
+const found = await call('search_foods', { query: 'すき家 牛丼 並', limit: 3 });
+console.log('   ' + found.split('\n')[0]);
+const key = JSON.parse(found.match(/key=("[^"]*")/)?.[1] ?? 'null');
+ok(key && key.startsWith('s:sukiya'), '食品を探す（すき家 牛丼）');
+const logged = await call('log_food', { meal: 'lunch', key });
+console.log('   ' + logged);
+ok(logged.includes('記録しました'), '食事を記録する');
+const manual = await call('log_food', { meal: 'snack', name: '手作りクッキー', kcal: 120, protein: 1, fat: 6, carb: 15 });
+ok(manual.includes('手作りクッキー'), '見つからない食品を名前とカロリーで記録する');
+const summary = await call('get_day', {});
+console.log(summary.split('\n').map((l) => '   ' + l).join('\n'));
+ok(summary.includes('すき家'), 'まとめに AI の記録が出る');
+const cookieId = summary.match(/手作りクッキー[^\[]*\[id=([^\]]+)\]/)[1];
+ok((await call('delete_food', { id: cookieId })).includes('消しました'), '記録を消す');
+
+console.log('\nAI 役はここまで。アプリを開き直すと記録が入るはず');

@@ -101,6 +101,7 @@ function save() {
   stampDays();
   state.savedAt = Date.now();
   saveFile();
+  scheduleCloud();
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify(state));
     saveWarned = false;
@@ -268,7 +269,8 @@ function day(date, create = false) {
 
 function cleanupDay(date) {
   const d = state.days[date];
-  if (d && !d.weight && !d.steps && !d.foods.length && !d.exercises.length && !(d.workouts || []).length) delete state.days[date];
+  // クラウド同期中は、空になった日も残す（消したことをサーバーに伝えるため）
+  if (d && !state.cloud?.on && !d.weight && !d.steps && !d.foods.length && !d.exercises.length && !(d.workouts || []).length) delete state.days[date];
 }
 
 /* =========================================================
@@ -1466,6 +1468,24 @@ function renderSettings() {
     </div>` : ''}
 
     <div class="card">
+      <h2>クラウドと AI 連携</h2>
+      ${state.cloud?.on ? `
+      <div class="list-row">
+        <div><div>クラウドと同期中</div><div class="hint" style="margin:0">${state.cloud.last ? `最後の同期 ${cloudTime(state.cloud.last)}` : 'まだ同期していません'}</div></div>
+        <button class="linkbtn" id="cloud-now">今すぐ同期</button>
+      </div>
+      <div class="list-row">
+        <div><div>AI と連携</div><div class="hint" style="margin:0">Claude などの AI から食事を記録・確認できます</div></div>
+        <button class="linkbtn" id="cloud-link">連携コード</button>
+      </div>
+      <div class="list-row"><div>同期をやめる</div><button class="linkbtn" id="cloud-off">やめる</button></div>` : `
+      <div class="list-row">
+        <div><div>クラウドと同期する</div><div class="hint" style="margin:0">記録をサーバーにも置きます。AI と連携するのに必要です</div></div>
+        <button class="linkbtn" id="cloud-on">始める</button>
+      </div>`}
+    </div>
+
+    <div class="card">
       <h2>画面の色</h2>
       <div class="seg" id="theme">${[['dark', '暗い'], ['light', '明るい']].map(([k, l]) => `<button data-k="${k}" class="${getTheme() === k ? 'active' : ''}">${l}</button>`).join('')}</div>
     </div>
@@ -1493,7 +1513,7 @@ function renderSettings() {
         <button class="linkbtn" id="feedback">書く</button>
       </div>
     </div>
-    <div class="foot">たべトレ v1.0 ・ データはこの端末内にのみ保存されています</div>`;
+    <div class="foot">たべトレ v1.0 ・ ${state.cloud?.on ? 'データはこの端末とクラウドに保存されています' : 'データはこの端末内にのみ保存されています'}</div>`;
 
   $('#feedback').onclick = openFeedback;
   $('#theme').querySelectorAll('button').forEach((b) => { b.onclick = () => { setTheme(b.dataset.k); render(); }; });
@@ -1504,6 +1524,22 @@ function renderSettings() {
       save(); render();
     }
     syncHealth(true);
+  };
+  if ($('#cloud-on')) $('#cloud-on').onclick = async () => {
+    if (!confirm('記録（食事・運動・体重・歩数と目標）をたべトレのサーバーに送って保存します。よろしいですか？')) return;
+    try {
+      const r = await cloudPost('/api/register', {});
+      state.cloud = { on: true, userId: r.userId, token: r.token, since: 0, pushed: 0, last: 0 };
+      save(); render();
+      await syncCloud(true);
+    } catch (e) { toast('サーバーにつながりませんでした: ' + (e?.message || e)); }
+  };
+  if ($('#cloud-now')) $('#cloud-now').onclick = () => syncCloud(true);
+  if ($('#cloud-link')) $('#cloud-link').onclick = openLinkCode;
+  if ($('#cloud-off')) $('#cloud-off').onclick = () => {
+    if (!confirm('クラウドとの同期をやめますか？（この端末の記録はそのまま残ります。AI との連携も使えなくなります）')) return;
+    state.cloud = { on: false };
+    save(); render(); toast('同期をやめました');
   };
   if ($('#health-off')) $('#health-off').onclick = () => {
     state.health = { on: false };
@@ -1538,7 +1574,7 @@ function renderSettings() {
 }
 
 async function exportData() {
-  const json = JSON.stringify(state, null, 1);
+  const json = JSON.stringify({ ...state, cloud: undefined }, null, 1); // 同期の鍵はバックアップに入れない
   // アプリ版：一時ファイルに書いて、iPhone の「共有」画面を出す（「ファイル」に保存・AirDrop など）
   const Share = window.Capacitor?.Plugins?.Share;
   if (FS && Share) {
@@ -1569,6 +1605,7 @@ function importData(e) {
       const data = JSON.parse(reader.result);
       const next = migrate(data);
       if (!confirm('バックアップの内容で今のデータを置き換えます。よろしいですか？')) return;
+      if (state.cloud?.on) next.cloud = { ...state.cloud, pushed: 0 };
       state = next; snapDays(); loadError = null;
       save(); render(); haptic('success'); toast('読み込みました');
     } catch (err) {
@@ -1626,10 +1663,117 @@ function applyHealth(dt, kind, v) {
   return true;
 }
 
+/* ---------- クラウド同期と AI 連携 ----------
+   アプリの記録が正。変わった日（u が前回送った時刻より新しい日）だけ送り、
+   ほかの端末の記録と、AI が入れた記録（ops）を受け取って自分の記録に入れる。 */
+// サーバーの住所。公開したら書き換える（今は Mac の中で動かしたサーバー。シミュレーターからだけ届く）
+var CLOUD_URL = 'http://127.0.0.1:8787';
+var cloudTimer = null;
+var cloudBusy = null;
+function cloudTime(t) { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; }
+async function cloudPost(path, body) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 20000);
+  try {
+    const res = await fetch(CLOUD_URL + path, {
+      method: 'POST', signal: ctl.signal,
+      headers: { 'Content-Type': 'application/json', ...(state.cloud?.token ? { Authorization: 'Bearer ' + state.cloud.token } : {}) },
+      body: JSON.stringify(body),
+    });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(j.error || `エラー ${res.status}`);
+    return j;
+  } catch (e) {
+    throw e.name === 'AbortError' ? new Error('時間切れ') : e;
+  } finally { clearTimeout(timer); }
+}
+// 続けて記録したときにまとめて送れるよう、少し待ってから同期する
+function scheduleCloud() {
+  if (!state.cloud?.on) return;
+  clearTimeout(cloudTimer);
+  cloudTimer = setTimeout(() => syncCloud(), 4000);
+}
+function syncCloud(loud = false) {
+  if (!state.cloud?.on || loadError) return Promise.resolve();
+  if (cloudBusy) { if (loud) toast('同期中です'); return cloudBusy; }
+  clearTimeout(cloudTimer);
+  cloudBusy = (async () => {
+    let got = 0;
+    try {
+      // AI の書き込みを受け取ったら、その日を送り直すためにもう一度回す（最大3回）
+      for (let pass = 0; pass < 3; pass++) {
+        const c = state.cloud;
+        const sentAt = Date.now();
+        const days = {};
+        for (const [k, d] of Object.entries(state.days)) if ((d.u || 0) > (c.pushed || 0) || !c.pushed) days[k] = d;
+        const t = state.profile ? targets(todayStr()) : null;
+        const meta = t ? { goals: { date: todayStr(), intake: r0(t.intake), protein: r0(t.protein), fat: r0(t.fat), carb: r0(t.carb) } } : undefined;
+        const r = await cloudPost('/api/sync', { since: c.since || 0, days, meta, ack: c.ack || [] });
+        if (!state.cloud?.on || state.cloud.token !== c.token) return; // 途中で同期をやめた
+        let changed = false;
+        // ほかの端末の記録：こちらより後で直されたものだけ入れる
+        for (const [k, d] of Object.entries(r.days || {})) {
+          const cur = state.days[k];
+          if (cur && (cur.u || 0) >= (d.u || 0)) continue;
+          state.days[k] = d;
+          daySnap.set(k, dayJson(d)); // 受け取っただけなので u を付け直さない
+          changed = true;
+        }
+        // AI からの書き込み
+        const ack = [];
+        for (const o of r.ops || []) {
+          ack.push(o.id);
+          if (!o.date || !/^\d{4}-\d{2}-\d{2}$/.test(o.date)) continue;
+          if (o.op === 'add' && o.data?.id && o.data.name) {
+            const d = day(o.date, true);
+            if (!d.foods.some((f) => f.id === o.data.id)) { d.foods.push(o.data); got++; changed = true; }
+          } else if (o.op === 'delete' && o.data?.id && state.days[o.date]) {
+            const d = state.days[o.date];
+            const n = d.foods.length;
+            d.foods = d.foods.filter((f) => f.id !== o.data.id);
+            if (d.foods.length !== n) { got++; changed = true; }
+          }
+        }
+        state.cloud = { ...state.cloud, since: r.now, pushed: sentAt, ack, last: Date.now() };
+        save();
+        clearTimeout(cloudTimer); // save() が予約した同期は、ここで回すので要らない
+        if (changed) render();
+        if (!ack.length) break;
+      }
+      if (loud) toast(got ? `AI からの変更を ${got} 件入れました` : '同期しました');
+      else if (got) toast(`AI からの変更を ${got} 件入れました`);
+      if (ui.tab === 'settings') render();
+    } catch (e) {
+      console.error('cloud', e);
+      if (loud) toast('同期できませんでした: ' + (e?.message || e));
+    } finally {
+      cloudBusy = null;
+    }
+  })();
+  return cloudBusy;
+}
+async function openLinkCode() {
+  let r;
+  try { r = await cloudPost('/api/link-code', {}); } catch (e) { toast('連携コードを出せませんでした: ' + (e?.message || e)); return; }
+  const url = CLOUD_URL + '/mcp';
+  openSheet(`
+    <h2>AI と連携</h2>
+    <div class="hint">1. AI（Claude など）の設定で「コネクタを追加」を選び、この住所を入れます</div>
+    <div class="list-row"><div style="word-break:break-all">${esc(url)}</div><button class="linkbtn" id="copy-url">コピー</button></div>
+    <div class="hint" style="margin-top:12px">2. 開いたページで、この連携コードを入れます（10分で使えなくなります）</div>
+    <div style="font-size:40px;font-weight:800;letter-spacing:4px;text-align:center;margin:12px 0">${esc(r.code)}</div>
+    <div class="hint">連携すると、AI があなたの食事・運動・体重・歩数を見て、食事を記録できるようになります。</div>
+    <button class="btn primary block" id="link-close" style="margin-top:16px">閉じる</button>`, { short: true });
+  $('#copy-url').onclick = async () => {
+    try { await navigator.clipboard.writeText(url); toast('コピーしました'); } catch (e) { toast('コピーできませんでした'); }
+  };
+  $('#link-close').onclick = closeSheet;
+}
+
 // アプリを開いたまま日付が変わったら「今日」に追従する
 let lastToday = todayStr();
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') { reloadState(); syncHealth(); }
+  if (document.visibilityState === 'visible') { reloadState(); syncHealth(); syncCloud(); }
   if (document.visibilityState === 'visible' && todayStr() !== lastToday) {
     if (ui.date === lastToday) ui.date = todayStr();
     lastToday = todayStr();
@@ -1643,7 +1787,8 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:' && !window.Cap
 }
 
 if (FS) {
-  loadFromFile().catch((e) => { console.error(e); fileReady = true; }).finally(() => { render(); syncHealth(); });
+  loadFromFile().catch((e) => { console.error(e); fileReady = true; }).finally(() => { render(); syncHealth(); syncCloud(); });
 } else {
   render();
+  syncCloud();
 }

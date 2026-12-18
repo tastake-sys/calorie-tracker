@@ -342,7 +342,7 @@ main { padding: 0 12px; }
   padding: 10px 0; border-bottom: 1px solid var(--line); gap: 8px;
 }
 .list-row:last-child { border-bottom: none; }
-.linkbtn { border: none; background: none; color: var(--accent); font-weight: 700; padding: 6px 0; }
+.linkbtn { border: none; background: none; color: var(--accent); font-weight: 700; padding: 6px 0; white-space: nowrap; flex-shrink: 0; }
 .linkbtn.danger { color: var(--bad); }
 
 .toast {
