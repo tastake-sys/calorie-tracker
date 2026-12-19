@@ -149,7 +149,7 @@ function planCardHtml() {
   const reps = (it) => `${it.rmin && it.rmax && it.rmin !== it.rmax ? `${it.rmin}〜${it.rmax}` : (it.rmax || it.rmin || '—')}${exInfo(it.ex).kind === 'sec' ? '秒' : '回'}`;
   return `
     <div class="card">
-      <h2>${ui.date === todayStr() ? '今日' : dateLabel(ui.date)}のメニュー <span class="meta">${p.edited ? 'AI が用意・編集済み' : 'AI が用意'}</span></h2>
+      <h2>${ui.date === todayStr() ? '今日' : dateLabel(ui.date)}のメニュー</h2>
       <div style="font-weight:700;margin-bottom:4px">${esc(p.title || '筋トレ')}</div>
       ${p.note ? `<div class="hint" style="margin:0 0 6px">${esc(p.note)}</div>` : ''}
       <ul class="items">${p.items.map((it) => `<li class="item"><div><div class="name">${esc(it.ex)}</div>
