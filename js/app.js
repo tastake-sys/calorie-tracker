@@ -102,6 +102,7 @@ function save() {
   state.savedAt = Date.now();
   saveFile();
   scheduleCloud();
+  if (typeof scheduleWatch === 'function') scheduleWatch();
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify(state));
     saveWarned = false;

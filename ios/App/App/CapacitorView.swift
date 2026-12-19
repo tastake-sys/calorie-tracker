@@ -23,6 +23,8 @@ class TabetoreViewController: CAPBridgeViewController {
         hideKeyboardAccessoryBar()
         // ヘルスケアから歩数と体重を読む部品を登録
         bridge?.registerPluginInstance(TabetoreHealthPlugin())
+        // Apple Watch とのやりとりをする部品を登録
+        bridge?.registerPluginInstance(TabetoreWatchPlugin())
         // alert / confirm のボタンを日本語に（Capacitor は「Ok」「Cancel」で固定）
         if let webView = webView {
             let d = JapaneseDialogs(original: webView.uiDelegate, host: self)

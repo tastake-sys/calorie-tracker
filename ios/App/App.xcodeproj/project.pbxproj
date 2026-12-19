@@ -8,18 +8,51 @@
 
 /* Begin PBXBuildFile section */
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
+		3E43DDDC6585E30007B070B8 /* TabetoreWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 911A59974022C7E22CC3A23E /* TabetoreWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		426E66D09C2DE5C7A09C5DEE /* WatchConnectivity.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 99AE03796CD5AC098ECA189B /* WatchConnectivity.framework */; };
+		445015E8B6BA41B5F3177DB5 /* Views.swift in Sources */ = {isa = PBXBuildFile; fileRef = B462DF56815D9A50F59DFAD0 /* Views.swift */; };
 		4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */ = {isa = PBXBuildFile; productRef = 4D22ABE82AF431CB00220026 /* CapApp-SPM */; };
 		50379B232058CBB4000EE86E /* capacitor.config.json in Resources */ = {isa = PBXBuildFile; fileRef = 50379B222058CBB4000EE86E /* capacitor.config.json */; };
 		504EC3081FED79650016851F /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 504EC3071FED79650016851F /* AppDelegate.swift */; };
 		504EC30F1FED79650016851F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 504EC30E1FED79650016851F /* Assets.xcassets */; };
 		504EC3121FED79650016851F /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 504EC3101FED79650016851F /* LaunchScreen.storyboard */; };
 		50B271D11FEDC1A000F3C39B /* public in Resources */ = {isa = PBXBuildFile; fileRef = 50B271D01FEDC1A000F3C39B /* public */; };
+		669EA107C4428555C90BA776 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 197FED0AD310C85B4899A07F /* Foundation.framework */; };
+		77E5ED0418A559D2DECDA8CD /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = D35A24014BD63C8454106D16 /* Store.swift */; };
 		9575E845302683A8004C1ED7 /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E844302683A6004C1ED7 /* App.swift */; };
 		9575E847302683C1004C1ED7 /* CapacitorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E846302683BC004C1ED7 /* CapacitorView.swift */; };
 		9575E849302683D7004C1ED7 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E848302683D5004C1ED7 /* SceneDelegate.swift */; };
+		B3C63BD01C88378074F776DD /* HealthWorkout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66F4A1E493BFE34A7FE4ABE7 /* HealthWorkout.swift */; };
+		E7DDC2057136E6E7C426D8B6 /* HealthKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 9451D0BFBEB6C07BF18CB32A /* HealthKit.framework */; };
+		EF07526D2CF6930DA4CE1EBE /* WatchBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70C8AD6D531473FE31B11CE2 /* WatchBridge.swift */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		4AAECC32AC97AC52ECF66E93 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A3393D2E1AF2021A6B368A8F;
+			remoteInfo = TabetoreWatch;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		2830A6F90D8A8CE3C6D64A47 /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				3E43DDDC6585E30007B070B8 /* TabetoreWatch.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
+		197FED0AD310C85B4899A07F /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/WatchOS.platform/Developer/SDKs/WatchOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
 		50379B222058CBB4000EE86E /* capacitor.config.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = capacitor.config.json; sourceTree = "<group>"; };
 		504EC3041FED79650016851F /* App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = App.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -28,9 +61,18 @@
 		504EC3111FED79650016851F /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		504EC3131FED79650016851F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		50B271D01FEDC1A000F3C39B /* public */ = {isa = PBXFileReference; lastKnownFileType = folder; path = public; sourceTree = "<group>"; };
+		66F4A1E493BFE34A7FE4ABE7 /* HealthWorkout.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HealthWorkout.swift; sourceTree = "<group>"; };
+		70C8AD6D531473FE31B11CE2 /* WatchBridge.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WatchBridge.swift; sourceTree = "<group>"; };
+		911A59974022C7E22CC3A23E /* TabetoreWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TabetoreWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		9451D0BFBEB6C07BF18CB32A /* HealthKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = HealthKit.framework; path = Platforms/WatchOS.platform/Developer/SDKs/WatchOS26.0.sdk/System/Library/Frameworks/HealthKit.framework; sourceTree = DEVELOPER_DIR; };
 		9575E844302683A6004C1ED7 /* App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
 		9575E846302683BC004C1ED7 /* CapacitorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapacitorView.swift; sourceTree = "<group>"; };
 		9575E848302683D5004C1ED7 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
+		99AE03796CD5AC098ECA189B /* WatchConnectivity.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WatchConnectivity.framework; path = Platforms/WatchOS.platform/Developer/SDKs/WatchOS26.0.sdk/System/Library/Frameworks/WatchConnectivity.framework; sourceTree = DEVELOPER_DIR; };
+		AB9DEF1451B6083E7B29BBB5 /* TabetoreWatch.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = TabetoreWatch.entitlements; sourceTree = "<group>"; };
+		B462DF56815D9A50F59DFAD0 /* Views.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Views.swift; sourceTree = "<group>"; };
+		D35A24014BD63C8454106D16 /* Store.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Store.swift; sourceTree = "<group>"; };
+		E07DE2A099A096E1EEFA29D7 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -42,14 +84,39 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		72FC9FFB18DEDF0AD4F790EE /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				669EA107C4428555C90BA776 /* Foundation.framework in Frameworks */,
+				E7DDC2057136E6E7C426D8B6 /* HealthKit.framework in Frameworks */,
+				426E66D09C2DE5C7A09C5DEE /* WatchConnectivity.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		0049F2E47B58D599DF775935 /* TabetoreWatch */ = {
+			isa = PBXGroup;
+			children = (
+				B462DF56815D9A50F59DFAD0 /* Views.swift */,
+				D35A24014BD63C8454106D16 /* Store.swift */,
+				66F4A1E493BFE34A7FE4ABE7 /* HealthWorkout.swift */,
+				E07DE2A099A096E1EEFA29D7 /* Info.plist */,
+				AB9DEF1451B6083E7B29BBB5 /* TabetoreWatch.entitlements */,
+			);
+			name = TabetoreWatch;
+			path = TabetoreWatch;
+			sourceTree = "<group>";
+		};
 		504EC2FB1FED79650016851F = {
 			isa = PBXGroup;
 			children = (
 				504EC3061FED79650016851F /* App */,
 				504EC3051FED79650016851F /* Products */,
+				6CFDE134528A5DFD1945279C /* Frameworks */,
+				0049F2E47B58D599DF775935 /* TabetoreWatch */,
 			);
 			sourceTree = "<group>";
 		};
@@ -57,6 +124,7 @@
 			isa = PBXGroup;
 			children = (
 				504EC3041FED79650016851F /* App.app */,
+				911A59974022C7E22CC3A23E /* TabetoreWatch.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -74,8 +142,27 @@
 				504EC3131FED79650016851F /* Info.plist */,
 				2FAD9762203C412B000D30F8 /* config.xml */,
 				50B271D01FEDC1A000F3C39B /* public */,
+				70C8AD6D531473FE31B11CE2 /* WatchBridge.swift */,
 			);
 			path = App;
+			sourceTree = "<group>";
+		};
+		6CFDE134528A5DFD1945279C /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				E7A228718C0761405F9D81E1 /* watchOS */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		E7A228718C0761405F9D81E1 /* watchOS */ = {
+			isa = PBXGroup;
+			children = (
+				197FED0AD310C85B4899A07F /* Foundation.framework */,
+				9451D0BFBEB6C07BF18CB32A /* HealthKit.framework */,
+				99AE03796CD5AC098ECA189B /* WatchConnectivity.framework */,
+			);
+			name = watchOS;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -88,10 +175,12 @@
 				504EC3001FED79650016851F /* Sources */,
 				504EC3011FED79650016851F /* Frameworks */,
 				504EC3021FED79650016851F /* Resources */,
+				2830A6F90D8A8CE3C6D64A47 /* Embed Watch Content */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				46ACD04A8AF093A0DAEC3C00 /* PBXTargetDependency */,
 			);
 			name = App;
 			packageProductDependencies = (
@@ -99,6 +188,23 @@
 			);
 			productName = App;
 			productReference = 504EC3041FED79650016851F /* App.app */;
+			productType = "com.apple.product-type.application";
+		};
+		A3393D2E1AF2021A6B368A8F /* TabetoreWatch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4EAA181F6B4AFFF18A38F646 /* Build configuration list for PBXNativeTarget "TabetoreWatch" */;
+			buildPhases = (
+				0479CACC4DFC57236D3EEFD9 /* Sources */,
+				72FC9FFB18DEDF0AD4F790EE /* Frameworks */,
+				AE3F684D27B28344377C4153 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = TabetoreWatch;
+			productName = TabetoreWatch;
+			productReference = 911A59974022C7E22CC3A23E /* TabetoreWatch.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -134,6 +240,7 @@
 			projectRoot = "";
 			targets = (
 				504EC3031FED79650016851F /* App */,
+				A3393D2E1AF2021A6B368A8F /* TabetoreWatch */,
 			);
 		};
 /* End PBXProject section */
@@ -151,9 +258,26 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AE3F684D27B28344377C4153 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		0479CACC4DFC57236D3EEFD9 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				445015E8B6BA41B5F3177DB5 /* Views.swift in Sources */,
+				77E5ED0418A559D2DECDA8CD /* Store.swift in Sources */,
+				B3C63BD01C88378074F776DD /* HealthWorkout.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		504EC3001FED79650016851F /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -162,10 +286,20 @@
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				9575E847302683C1004C1ED7 /* CapacitorView.swift in Sources */,
 				9575E849302683D7004C1ED7 /* SceneDelegate.swift in Sources */,
+				EF07526D2CF6930DA4CE1EBE /* WatchBridge.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		46ACD04A8AF093A0DAEC3C00 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = TabetoreWatch;
+			target = A3393D2E1AF2021A6B368A8F /* TabetoreWatch */;
+			targetProxy = 4AAECC32AC97AC52ECF66E93 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin PBXVariantGroup section */
 		504EC3101FED79650016851F /* LaunchScreen.storyboard */ = {
@@ -179,6 +313,67 @@
 /* End PBXVariantGroup section */
 
 /* Begin XCBuildConfiguration section */
+		24FED273D266E3797677E521 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = TabetoreWatch/TabetoreWatch.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = JA7T8J78Z4;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = TabetoreWatch/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "たべトレ";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "筋トレ中の心拍数と消費カロリーを表示・記録するために使います。";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "筋トレをヘルスケアのワークアウトとして記録するために使います。";
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.tastakesys.tabetore;
+				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = NO;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.tastakesys.tabetore.watchkitapp;
+				PRODUCT_NAME = TabetoreWatch;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				VALIDATE_PRODUCT = YES;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Release;
+		};
+		2BF1A134563D32A5FC21A033 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = TabetoreWatch/TabetoreWatch.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = JA7T8J78Z4;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = TabetoreWatch/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "たべトレ";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "筋トレ中の心拍数と消費カロリーを表示・記録するために使います。";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "筋トレをヘルスケアのワークアウトとして記録するために使います。";
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.tastakesys.tabetore;
+				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = NO;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.tastakesys.tabetore.watchkitapp;
+				PRODUCT_NAME = TabetoreWatch;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Debug;
+		};
 		504EC3141FED79650016851F /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -291,10 +486,10 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = JA7T8J78Z4;
-				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -315,10 +510,10 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = JA7T8J78Z4;
-				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -337,6 +532,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		4EAA181F6B4AFFF18A38F646 /* Build configuration list for PBXNativeTarget "TabetoreWatch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				24FED273D266E3797677E521 /* Release */,
+				2BF1A134563D32A5FC21A033 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		504EC2FF1FED79650016851F /* Build configuration list for PBXProject "App" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
