@@ -87,6 +87,11 @@ const menu = await call('set_workout_menu', { title: '胸の日', exercises: [{ 
 console.log(menu.split('\n').map((l) => '   ' + l).join('\n'));
 ok(menu.includes('用意しました') && menu.includes('3セット×8〜10回 60kg'), '筋トレメニューを用意する');
 ok((await call('get_day', {})).includes('筋トレメニュー（まだ始めていない）「胸の日」'), 'まとめにメニューが出る');
+const rq1 = await call('request_addition', { kind: 'food', name: 'ローソン 悪魔のおにぎり', shop: 'ローソン', kcal: 230 });
+const rq2 = await call('request_addition', { kind: 'food', name: 'ローソン 悪魔のおにぎり', shop: 'ローソン' });
+ok(rq1.includes('お願いしました') && rq2.includes('お願い済み'), '追加のお願い（同じものは重ねない）');
+const st2 = await call('log_strength', { exercises: [{ name: 'スレッドプッシュ', sets: [{ weight: 40, reps: 20 }] }] });
+ok(st2.includes('追加のお願いにも残しました'), '一覧に無い種目はお願いに残る');
 const cookieId = summary.match(/手作りクッキー[^\[]*\[id=([^\]]+)\]/)[1];
 ok((await call('delete_food', { id: cookieId })).includes('消しました'), '記録を消す');
 
@@ -96,7 +101,7 @@ const adds = s2.body.ops.filter((o) => o.op === 'add');
 const wos = s2.body.ops.filter((o) => o.op === 'add_workout');
 const plans = s2.body.ops.filter((o) => o.op === 'set_plan');
 ok(plans.length === 1 && plans[0].data.items[0].rmax === 10, 'アプリがメニューを受け取る');
-ok(wos.length === 1 && wos[0].data.items[1].ex === '腕立て伏せ', 'アプリが AI の筋トレを受け取る');
+ok(wos.length === 2 && wos[0].data.items[1].ex === '腕立て伏せ', 'アプリが AI の筋トレを受け取る');
 const dels = s2.body.ops.filter((o) => o.op === 'delete');
 ok(adds.length === 2 && dels.length === 1, `アプリが AI の書き込みを受け取る（追加${adds.length}・削除${dels.length}）`);
 const s3 = await post('/api/sync', { since: s2.body.now, ack: s2.body.ops.map((o) => o.id) }, token);

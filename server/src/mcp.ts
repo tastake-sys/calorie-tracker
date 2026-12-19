@@ -4,7 +4,7 @@ import { getMcpAuthContext } from 'agents/mcp/server';
 import { env } from 'cloudflare:workers';
 import { z } from 'zod';
 import { EXERCISES, FOODS } from './foods.gen.js';
-import { addOp, currentDay, getMeta } from './store';
+import { addOp, addRequest, currentDay, getMeta } from './store';
 import { type Env, type FoodEntry, MEALS, type Plan, type Workout, isDate, r0, r1, todayJst, uid } from './util';
 
 const E = env as unknown as Env;
@@ -93,7 +93,7 @@ export function createServer() {
     {
       title: '食事を記録する',
       description:
-        '食事をたべトレに記録する。記録する前に、何を・どの食事に・どれだけ入れるかを利用者に見せて確認を取ること。search_foods の key を渡すのが基本。見つからない食品だけ name と kcal（分かれば protein/fat/carb）を渡す。アプリを開くと記録に入る。',
+        '食事をたべトレに記録する。記録する前に、何を・どの食事に・どれだけ入れるかを利用者に見せて確認を取ること。search_foods の key を渡すのが基本。見つからない食品だけ name と kcal（分かれば protein/fat/carb）を渡す（自由記述。名前は「店名 品名」のように具体的に）。自由記述で入れた食品は、自動で「追加のお願い」にも残る。アプリを開くと記録に入る。',
       inputSchema: {
         meal: mealSchema,
         date: dateSchema,
@@ -129,6 +129,8 @@ export function createServer() {
         };
       }
       await addOp(E, uidv, date, 'add', entry, entry.id);
+      // 一覧に無い食品（自由記述）は、あとでオーナーがアプリのデータに足せるよう「追加のお願い」にも残す
+      if (!a.key) await addRequest(E, uidv, { kind: 'food', name: entry.name, detail: a.unit || null, kcal: a.kcal, p: a.protein, f: a.fat, c: a.carb, source: 'log_food' });
       return text(
         `記録しました：${date} ${MEALS[a.meal]}「${entry.name}」${qty !== 1 ? `×${qty} ` : ''}${entry.kcal}kcal（P${entry.p} F${entry.f} C${entry.c}）。id=${entry.id}。たべトレを開くと記録に入ります。`,
       );
@@ -239,9 +241,10 @@ export function createServer() {
       const date = a.date && isDate(a.date) ? a.date : todayJst();
       const custom: string[] = (await getMeta(E, uidv)).customEx || [];
       const notes: string[] = [];
+      const unknown: string[] = [];
       const items = a.exercises.map((e) => {
         const m = matchExercise(e.name, custom);
-        if (!m.known) notes.push(`「${e.name}」は一覧に無いので、その名前のまま入れます`);
+        if (!m.known) { notes.push(`「${e.name}」は一覧に無いので、その名前のまま入れます（追加のお願いにも残しました）`); unknown.push(m.name); }
         else if (m.name !== e.name) notes.push(`「${e.name}」→「${m.name}」として入れます`);
         const hi = e.reps_max && e.reps_max > e.reps ? e.reps_max : e.reps;
         return { ex: m.name, sets: e.sets, rmin: e.reps, rmax: hi, w: e.weight ?? null };
@@ -252,6 +255,7 @@ export function createServer() {
         items, ...(a.note ? { note: a.note } : {}), by: 'ai',
       };
       await addOp(E, uidv, date, 'set_plan', plan, plan.id);
+      for (const n of unknown) await addRequest(E, uidv, { kind: 'exercise', name: n, source: 'set_workout_menu' });
       const body = items.map((it) => `${it.ex} ${it.sets}セット×${repsText(it)}${it.w ? ` ${it.w}kg` : ''}`).join('\n');
       return text(`用意しました：${date}「${plan.title}」\n${body}${notes.length ? '\n（' + notes.join('。') + '）' : ''}\nたべトレのフィットネス画面に「今日のメニュー」として出ます（アプリを開くと届きます）。`);
     },
@@ -283,9 +287,10 @@ export function createServer() {
       const date = a.date && isDate(a.date) ? a.date : todayJst();
       const custom: string[] = (await getMeta(E, uidv)).customEx || [];
       const notes: string[] = [];
+      const unknown: string[] = [];
       const items = a.exercises.map((e) => {
         const m = matchExercise(e.name, custom);
-        if (!m.known) notes.push(`「${e.name}」は一覧に無いので、その名前のまま入れます`);
+        if (!m.known) { notes.push(`「${e.name}」は一覧に無いので、その名前のまま入れます（追加のお願いにも残しました）`); unknown.push(m.name); }
         else if (m.name !== e.name) notes.push(`「${e.name}」→「${m.name}」として入れます`);
         return { ex: m.name, kind: m.kind, sets: e.sets.map((x) => ({ w: x.weight ?? 0, r: x.reps })) };
       });
@@ -300,8 +305,32 @@ export function createServer() {
         items: items.map(({ ex, sets }) => ({ ex, sets })), by: 'ai',
       };
       await addOp(E, uidv, date, 'add_workout', w, w.id!);
+      for (const n of unknown) await addRequest(E, uidv, { kind: 'exercise', name: n, source: 'log_strength' });
       const body = items.map((it) => `${it.ex} ${it.sets.map((x) => setText(x, it.kind)).join('・')}`).join('\n');
       return text(`記録しました：${date}「${w.title}」${min}分・${INTENSITY[w.intensity!]}・${items.length}種目${nSets}セット。id=${w.id}\n${body}${notes.length ? '\n（' + notes.join('。') + '）' : ''}\n消費カロリーは、たべトレを開くと計算されて入ります。`);
+    },
+  );
+
+  server.registerTool(
+    'request_addition',
+    {
+      title: '食品・種目の追加をお願いする',
+      description:
+        'たべトレの一覧に無い食品（お店のメニューなど）や筋トレの種目を、アプリに正式に足してもらうようオーナーにお願いする。search_foods や list_exercises で見つからず、利用者がよく使いそうなときに使う。自由記述で記録した食品・種目は自動でお願いに残るので、重ねて呼ばなくてよい。分かれば店名・量・カロリーとPFC（公式の栄養成分表の値なら detail にそう書く）も入れる。',
+      inputSchema: {
+        kind: z.enum(['food', 'exercise']).describe('food=食品・メニュー, exercise=筋トレの種目'),
+        name: z.string().min(1).max(80).describe('名前（例：ローソン 悪魔のおにぎり）'),
+        shop: z.string().max(40).optional().describe('お店・メーカー（食品のとき）'),
+        detail: z.string().max(300).optional().describe('量・サイズ・数値の出どころなどのメモ'),
+        kcal: z.number().min(0).max(5000).optional(),
+        protein: z.number().min(0).max(500).optional(),
+        fat: z.number().min(0).max(500).optional(),
+        carb: z.number().min(0).max(1000).optional(),
+      },
+    },
+    async (a) => {
+      const added = await addRequest(E, userId(), { kind: a.kind, name: a.name, shop: a.shop, detail: a.detail, kcal: a.kcal, p: a.protein, f: a.fat, c: a.carb, source: 'request' });
+      return text(added ? `「${a.name}」の追加をお願いしました。オーナーが確かめてから、アプリの一覧に入ります。` : `「${a.name}」は、もうお願い済みです。`);
     },
   );
 

@@ -1,5 +1,5 @@
 // 記録の置き場所（D1）の読み書き
-import { type Day, type Env, type FoodEntry, type Plan, type Workout, emptyDay } from './util';
+import { type Day, type Env, type FoodEntry, type Plan, type Workout, emptyDay, uid } from './util';
 
 export type OpKind = 'add' | 'add_workout' | 'set_plan' | 'delete';
 export interface Op {
@@ -60,4 +60,28 @@ export async function currentDay(env: Env, userId: string, date: string): Promis
 export async function getMeta(env: Env, userId: string): Promise<Record<string, any>> {
   const r = await env.DB.prepare('SELECT json FROM meta WHERE user_id = ?').bind(userId).first<{ json: string }>();
   return r ? JSON.parse(r.json) : {};
+}
+
+// 追加のお願い。同じ人の同じ名前の未対応のお願いがあれば、重ねて入れない
+export interface RequestIn {
+  kind: 'food' | 'exercise';
+  name: string;
+  shop?: string | null;
+  detail?: string | null;
+  kcal?: number | null;
+  p?: number | null;
+  f?: number | null;
+  c?: number | null;
+  source: string;
+}
+export async function addRequest(env: Env, userId: string, r: RequestIn): Promise<boolean> {
+  const name = r.name.trim().slice(0, 80);
+  if (!name) return false;
+  const dup = await env.DB.prepare("SELECT id FROM requests WHERE user_id = ? AND kind = ? AND name = ? AND IFNULL(shop,'') = ? AND status = 'open'")
+    .bind(userId, r.kind, name, r.shop || '').first();
+  if (dup) return false;
+  await env.DB.prepare('INSERT INTO requests (id, user_id, kind, name, shop, detail, kcal, p, f, c, source, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(uid(), userId, r.kind, name, r.shop?.slice(0, 40) || null, r.detail?.slice(0, 300) || null, r.kcal ?? null, r.p ?? null, r.f ?? null, r.c ?? null, r.source, Date.now())
+    .run();
+  return true;
 }
