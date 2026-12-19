@@ -1507,6 +1507,11 @@ function renderSettings() {
       </div>
     </div>
     <div class="card">
+      <h2>データの出どころ</h2>
+      <div class="hint" style="margin:0 0 8px">食品の栄養：日本食品標準成分表（八訂）（文部科学省）、各お店の公式の栄養成分表。お店の値の一部は推定です。</div>
+      <div class="hint" style="margin:0">筋トレ種目の名前・説明・筋肉・METs の一部：${GUIDE_CREDIT}</div>
+    </div>
+    <div class="card">
       <h2>ご意見・ご要望</h2>
       <div class="list-row">
         <div><div>ご意見箱</div><div class="hint" style="margin:0">使いにくい所や、ほしい機能を送れます</div></div>

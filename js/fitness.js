@@ -791,7 +791,8 @@ function openStrengthPicker(ctx = null) {
   const all = () => [...(state.customEx || []), ...STRENGTH_EXERCISES].map((e) => ({ eq: 'その他', ...e }));
   const parts = ['よく使う', ...STRENGTH_PARTS, '自分で追加'];
   // 部位 → 器具 → 種目。入れ替えのときは元の種目の部位から
-  const pick = { q: '', part: ctx.part && STRENGTH_PARTS.includes(ctx.part) ? ctx.part : Object.keys(counts).length ? 'よく使う' : '胸', eq: 'すべて' };
+  const pick = ctx.pick || { q: '', part: ctx.part && STRENGTH_PARTS.includes(ctx.part) ? ctx.part : Object.keys(counts).length ? 'よく使う' : '胸', eq: 'すべて' };
+  ctx.pick = pick;
 
   openSheet(`
     <div class="sheet-title">${ctx.back ? '<button class="linkbtn" id="pk-back">‹ 戻る</button>' : ''}<h3>${esc(ctx.title || '種目を追加')}</h3>${ctx.back ? '' : '<button class="iconbtn" id="pk-close">' + ic('x') + '</button>'}</div>
@@ -804,7 +805,7 @@ function openStrengthPicker(ctx = null) {
 
   const isSel = (n) => ctx.multi && ctx.selected.includes(n);
   const row = (e) => `<div class="result ${isSel(e.name) ? 'picked' : ''} ${ctx.multi && ctx.inUse.has(e.name) ? 'used' : ''}" data-name="${esc(e.name)}"><div><div class="name">${esc(e.name)}${ctx.inUse.has(e.name) ? '<span class="tag">追加済み</span>' : ''}</div>
-    <div class="sub">${e.part}・${e.eq}${e.kind === 'sec' ? '・秒' : ''}</div></div><div class="kcal">${ctx.multi ? ctx.inUse.has(e.name) ? '' : `<span class="pick-box">${isSel(e.name) ? ctx.selected.indexOf(e.name) + 1 : ''}</span>` : '＋'}</div></div>`;
+    <div class="sub">${e.part}・${e.eq}${e.kind === 'sec' ? '・秒' : ''}</div></div>${EX_GUIDES[e.name] ? `<button class="guide-q" data-guide="${esc(e.name)}" aria-label="${esc(e.name)}の使い方">?</button>` : ''}<div class="kcal">${ctx.multi ? ctx.inUse.has(e.name) ? '' : `<span class="pick-box">${isSel(e.name) ? ctx.selected.indexOf(e.name) + 1 : ''}</span>` : '＋'}</div></div>`;
   const drawOk = () => {
     if (!ctx.multi) return;
     const n = ctx.selected.length;
@@ -818,7 +819,7 @@ function openStrengthPicker(ctx = null) {
     if (!sl) { const on = $('#chips').querySelector('.active'); if (on) $('#chips').scrollLeft = on.getBoundingClientRect().left - $('#chips').getBoundingClientRect().left - 40; }
     $('#chips').querySelectorAll('.chip').forEach((b) => { b.onclick = () => { pick.part = b.dataset.p; pick.eq = 'すべて'; pick.q = ''; $('#q').value = ''; draw(); }; });
     let list;
-    if (pick.q) list = all().filter((e) => norm(e.name).includes(norm(pick.q)));
+    if (pick.q) list = all().filter((e) => guideMatch(e.name, pick.q));
     else if (pick.part === 'よく使う') list = all().filter((e) => counts[e.name]).sort((x, y) => counts[y.name] - counts[x.name]);
     else if (pick.part === '自分で追加') list = all().filter((e) => (state.customEx || []).some((c) => c.name === e.name));
     else list = all().filter((e) => e.part === pick.part);
@@ -837,6 +838,9 @@ function openStrengthPicker(ctx = null) {
       html = (byPart && pick.eq !== 'すべて' ? list.filter((e) => e.eq === pick.eq) : list).map(row).join('');
     }
     $('#results').innerHTML = html;
+    $('#results').querySelectorAll('[data-guide]').forEach((b) => {
+      b.onclick = (ev) => { ev.stopPropagation(); const top = $('#sheet-body').scrollTop; openGuide(b.dataset.guide, () => { openStrengthPicker(ctx); $('#sheet-body').scrollTop = top; }); };
+    });
     $('#results').querySelectorAll('[data-name]').forEach((el) => {
       el.onclick = () => {
         if (!ctx.multi) { ctx.onPick(el.dataset.name); return; }
@@ -850,6 +854,7 @@ function openStrengthPicker(ctx = null) {
     });
     drawOk();
   };
+  $('#q').value = pick.q;
   $('#q').oninput = (e) => { pick.q = e.target.value.trim(); draw(); };
   $('#custom').onclick = () => openCustomExercise(ctx);
   if (ctx.multi) $('#pk-ok').onclick = () => { if (ctx.selected.length) ctx.onPickMany([...ctx.selected]); };
@@ -1208,12 +1213,42 @@ function openExHistory(name) {
   }
   const best = pts.length ? Math.max(...pts.map((p) => p.v)) : null;
   openSheet(`
-    <div class="sheet-title"><h3>${esc(name)}</h3><button class="iconbtn" id="close">${ic('x')}</button></div>
+    <div class="sheet-title"><h3>${esc(name)}</h3>${EX_GUIDES[name] ? '<button class="linkbtn" id="to-guide">使い方</button>' : ''}<button class="iconbtn" id="close">${ic('x')}</button></div>
     ${best ? `<div class="hint">${label}の自己ベスト: <b>${r1(best)}</b></div>` : ''}
     ${chart || `<div class="empty">${hist.length ? '2回以上記録するとグラフが出ます' : 'まだ記録がありません'}</div>`}
     <div class="done-list" style="margin-top:10px">${hist.slice().reverse().slice(0, 30).map((h) => `<div><b>${h.date.slice(5).replace('-', '/')}</b><span>${h.sets.map((s) => setLabel(s, info.kind)).join(', ')}</span></div>`).join('')}</div>
     ${info.kind === 'w' ? '<div class="hint" style="margin-top:8px">推定最大挙上重量 = 重さ × (1 + 回数 ÷ 30)。12回以下のセットで計算</div>' : ''}`, { short: true });
   $('#close').onclick = closeSheet;
+  if ($('#to-guide')) $('#to-guide').onclick = () => openGuide(name, () => openExHistory(name));
+}
+
+/* ---------- 種目の使い方（js/guides.js） ---------- */
+// 名前・MoveKit の名前・別名のどれかに検索語が入っていれば当たり
+function guideMatch(name, q) {
+  const n = norm(q);
+  if (norm(name).includes(n)) return true;
+  const g = EX_GUIDES[name];
+  return !!g && [g.mk, ...g.aliases].some((a) => norm(a).includes(n));
+}
+function openGuide(name, back = null) {
+  const g = EX_GUIDES[name];
+  if (!g) return;
+  const media = g.video
+    ? `<video class="guide-media" src="${esc(g.video)}" ${g.photo ? `poster="${esc(g.photo)}"` : ''} autoplay loop muted playsinline></video>`
+    : g.photo ? `<img class="guide-media" src="${esc(g.photo)}" alt="${esc(name)}">`
+      : '<div class="guide-media empty-media">写真・動画は準備中です</div>';
+  const sec = (title, body) => `<div class="guide-sec"><h4>${title}</h4>${body}</div>`;
+  openSheet(`
+    <div class="sheet-title">${back ? '<button class="linkbtn" id="gd-back">‹ 戻る</button>' : ''}<h3>${esc(name)}</h3>${back ? '' : `<button class="iconbtn" id="gd-close">${ic('x')}</button>`}</div>
+    ${media}
+    ${g.look ? sec('どんなマシン？', `<p>${esc(g.look)}</p>`) : ''}
+    ${g.aliases.length ? sec('ほかの呼び方', `<div class="guide-chips">${g.aliases.map((a) => `<span>${esc(a)}</span>`).join('')}</div>`) : ''}
+    ${g.setup ? sec('最初に合わせるところ', `<ul class="guide-check">${g.setup.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>`) : ''}
+    ${g.desc ? sec('やり方', `<p>${esc(g.desc)}</p>`) : ''}
+    ${g.pm.length ? sec('効く筋肉', `<p><b>${g.pm.map(esc).join('・')}</b>${g.sm.length ? `<span class="guide-sub">（補助：${g.sm.map(esc).join('・')}）</span>` : ''}</p>`) : ''}
+    ${g.met ? sec('運動の強さ', `<p><b>${g.met} METs</b><span class="guide-sub">（安静にしているときの約${g.met}倍のエネルギーを使う目安）</span></p>`) : ''}
+    <div class="guide-credit">種目の名前・説明・筋肉・METs の一部は MoveKit（CC BY 4.0）による</div>`);
+  if (back) $('#gd-back').onclick = back; else $('#gd-close').onclick = closeSheet;
 }
 
 /* ---------- 有酸素 ---------- */
