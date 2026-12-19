@@ -1666,8 +1666,8 @@ function applyHealth(dt, kind, v) {
 /* ---------- クラウド同期と AI 連携 ----------
    アプリの記録が正。変わった日（u が前回送った時刻より新しい日）だけ送り、
    ほかの端末の記録と、AI が入れた記録（ops）を受け取って自分の記録に入れる。 */
-// サーバーの住所。公開したら書き換える（今は Mac の中で動かしたサーバー。シミュレーターからだけ届く）
-var CLOUD_URL = 'http://127.0.0.1:8787';
+// サーバーの住所（Cloudflare に公開したもの）。Mac の中のサーバーで試すときは 'http://127.0.0.1:8787' にする
+var CLOUD_URL = 'https://tabetore.tabetore-server.workers.dev';
 var cloudTimer = null;
 var cloudBusy = null;
 function cloudTime(t) { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; }
