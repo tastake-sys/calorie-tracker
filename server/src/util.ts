@@ -69,4 +69,12 @@ export interface Workout {
   items?: { ex: string; sets: { w: number; r: number }[] }[];
   by?: string;
 }
+// AI が作るその日の筋トレメニュー（アプリの「今日のメニュー」から始められる）
+export interface Plan {
+  id: string;
+  title: string;
+  items: { ex: string; sets: number; rmin: number | null; rmax: number | null; w: number | null }[];
+  note?: string;
+  by?: string;
+}
 export const emptyDay = (): Day => ({ weight: null, steps: null, foods: [], exercises: [], workouts: [] });

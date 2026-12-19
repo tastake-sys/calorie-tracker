@@ -69,4 +69,6 @@ ok(summary.includes('すき家'), 'まとめに AI の記録が出る');
 const cookieId = summary.match(/手作りクッキー[^\[]*\[id=([^\]]+)\]/)[1];
 ok((await call('delete_food', { id: cookieId })).includes('消しました'), '記録を消す');
 
+const menu = await call('set_workout_menu', { title: '胸の日', exercises: [{ name: 'ベンチプレス', sets: 3, reps: 8, reps_max: 10, weight: 60 }, { name: 'ダンベルフライ', sets: 3, reps: 12 }, { name: 'プランク', sets: 2, reps: 60 }] });
+ok(menu.includes('用意しました'), '筋トレメニューを用意する');
 console.log('\nAI 役はここまで。アプリを開き直すと記録が入るはず');

@@ -1475,7 +1475,7 @@ function renderSettings() {
         <button class="linkbtn" id="cloud-now">今すぐ同期</button>
       </div>
       <div class="list-row">
-        <div><div>AI と連携</div><div class="hint" style="margin:0">Claude などの AI から食事を記録・確認できます</div></div>
+        <div><div>AI と連携</div><div class="hint" style="margin:0">Claude などの AI から食事・筋トレを記録・確認できます</div></div>
         <button class="linkbtn" id="cloud-link">連携コード</button>
       </div>
       <div class="list-row"><div>同期をやめる</div><button class="linkbtn" id="cloud-off">やめる</button></div>` : `
@@ -1730,6 +1730,11 @@ function syncCloud(loud = false) {
           if (o.op === 'add' && o.data?.id && o.data.name) {
             const d = day(o.date, true);
             if (!d.foods.some((f) => f.id === o.data.id)) { d.foods.push(o.data); got++; changed = true; }
+          } else if (o.op === 'set_plan') {
+            // AI が用意した筋トレメニュー。同じ日は新しいもので置き換え、null なら取り消し
+            const d = day(o.date, true);
+            if (o.data && Array.isArray(o.data.items)) d.plan = o.data; else delete d.plan;
+            got++; changed = true;
           } else if (o.op === 'add_workout' && o.data?.id && Array.isArray(o.data.items)) {
             const d = day(o.date, true);
             d.workouts = d.workouts || [];
@@ -1776,7 +1781,7 @@ async function openLinkCode() {
     <div class="list-row"><div style="word-break:break-all">${esc(url)}</div><button class="linkbtn" id="copy-url">コピー</button></div>
     <div class="hint" style="margin-top:12px">2. 開いたページで、この連携コードを入れます（10分で使えなくなります）</div>
     <div style="font-size:40px;font-weight:800;letter-spacing:4px;text-align:center;margin:12px 0">${esc(r.code)}</div>
-    <div class="hint">連携すると、AI があなたの食事・運動・体重・歩数を見て、食事を記録できるようになります。</div>
+    <div class="hint">連携すると、AI があなたの食事・運動・体重・歩数を見て、食事や筋トレの記録・メニュー作りができるようになります。</div>
     <button class="btn primary block" id="link-close" style="margin-top:16px">閉じる</button>`, { short: true });
   $('#copy-url').onclick = async () => {
     try { await navigator.clipboard.writeText(url); toast('コピーしました'); } catch (e) { toast('コピーできませんでした'); }

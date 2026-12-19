@@ -142,6 +142,48 @@ function startWorkout(routine = null, rday = null) {
   setTab('fitness');
 }
 
+/* ---------- AI が用意したメニュー（day.plan） ---------- */
+function planCardHtml() {
+  const p = day(ui.date).plan;
+  if (state.active || !p?.items?.length) return '';
+  const reps = (it) => `${it.rmin && it.rmax && it.rmin !== it.rmax ? `${it.rmin}〜${it.rmax}` : (it.rmax || it.rmin || '—')}${exInfo(it.ex).kind === 'sec' ? '秒' : '回'}`;
+  return `
+    <div class="card">
+      <h2>${ui.date === todayStr() ? '今日' : dateLabel(ui.date)}のメニュー <span class="meta">AI が用意</span></h2>
+      <div style="font-weight:700;margin-bottom:4px">${esc(p.title || '筋トレ')}</div>
+      ${p.note ? `<div class="hint" style="margin:0 0 6px">${esc(p.note)}</div>` : ''}
+      <ul class="items">${p.items.map((it) => `<li class="item"><div><div class="name">${esc(it.ex)}</div>
+        <div class="sub">${it.sets}セット × ${reps(it)}${it.w ? `・${it.w}kg` : ''}</div></div></li>`).join('')}</ul>
+      <div class="btnrow">
+        <button class="btn ghost" id="plan-clear">消す</button>
+        <button class="btn primary" id="plan-start">始める</button>
+      </div>
+    </div>`;
+}
+function bindPlanCard() {
+  if (!$('#plan-start')) return;
+  $('#plan-start').onclick = () => {
+    const d = day(ui.date, true);
+    const p = d.plan;
+    startWorkout();
+    const a = state.active;
+    a.title = p.title || '';
+    // ルーティンと同じく、セット数と目標回数が入った状態で始める（step 0：重さを上げる提案はしない）
+    a.items = p.items.map((it) => {
+      const item = newItem(it.ex, { sets: it.sets, rmin: it.rmin, rmax: it.rmax, step: 0 });
+      if (it.w != null) { item.sets.forEach((s) => { s.w = it.w; }); delete item.startHint; }
+      return item;
+    });
+    delete d.plan;
+    save(); render();
+  };
+  $('#plan-clear').onclick = () => {
+    if (!confirm('このメニューを消しますか？')) return;
+    delete day(ui.date, true).plan;
+    save(); render();
+  };
+}
+
 function openStartSheet() {
   if (state.active) { setTab('fitness'); return; }
   migrateTemplates();
@@ -266,6 +308,7 @@ function renderFitness() {
 
   $('#view-fitness').innerHTML = `
     ${state.active ? activeHtml() : ''}
+    ${planCardHtml()}
     <div class="card">
       <div class="stats" style="grid-template-columns:repeat(4,1fr)">
         <div class="stat"><div class="label">運動の消費 ${infoBtn('fitcalc')}</div><div class="value">${fmt(st + ca + ot)}<small>kcal</small></div></div>
@@ -298,6 +341,7 @@ function renderFitness() {
   v.querySelectorAll('[data-wo]').forEach((li) => { li.onclick = () => openWorkoutEdit(li.dataset.wo); });
   v.querySelectorAll('[data-ex]').forEach((li) => { li.onclick = () => openExerciseEdit(li.dataset.ex); });
   bindRoutineCard();
+  bindPlanCard();
   $('#week-line').onclick = () => { setTab('graph'); };
   $('#restsel').querySelectorAll('button').forEach((b) => {
     b.onclick = () => { state.restSec = +b.dataset.s; save(); render(); };

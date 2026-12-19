@@ -5,7 +5,7 @@ import { env } from 'cloudflare:workers';
 import { z } from 'zod';
 import { EXERCISES, FOODS } from './foods.gen.js';
 import { addOp, currentDay, getMeta } from './store';
-import { type Env, type FoodEntry, MEALS, type Workout, isDate, r0, r1, todayJst, uid } from './util';
+import { type Env, type FoodEntry, MEALS, type Plan, type Workout, isDate, r0, r1, todayJst, uid } from './util';
 
 const E = env as unknown as Env;
 
@@ -53,6 +53,8 @@ function setText(s: { w: number; r: number }, kind: string) {
   if (kind === 'bw') return s.w ? `+${s.w}kg×${s.r}` : `${s.r}回`;
   return `${s.w}kg×${s.r}`;
 }
+const repsText = (it: { rmin: number | null; rmax: number | null }) =>
+  it.rmin && it.rmax && it.rmin !== it.rmax ? `${it.rmin}〜${it.rmax}回` : `${it.rmax || it.rmin || '—'}回`;
 const INTENSITY: Record<string, string> = { light: '軽め', normal: '普通', hard: '高強度' };
 
 /* ---------- 小さな道具 ---------- */
@@ -156,6 +158,10 @@ export function createServer() {
         const fs = day.foods.filter((f) => f.meal === k);
         lines.push(`■${label}：${fs.length ? fs.map((f) => `${f.name}${f.qty && f.qty !== 1 ? `×${f.qty}` : ''} ${f.kcal}kcal [id=${f.id}]`).join('、') : 'なし'}`);
       }
+      const plan = day.plan as Plan | null | undefined;
+      if (plan?.items?.length) {
+        lines.push(`■筋トレメニュー（まだ始めていない）「${plan.title}」：${plan.items.map((it) => `${it.ex} ${it.sets}セット×${repsText(it)}${it.w ? ` ${it.w}kg` : ''}`).join('／')}`);
+      }
       for (const w of day.workouts || []) {
         const kcal = w.kcal != null ? `${r0(w.kcal)}kcal` : '消費はアプリで計算';
         const items = (w.items || []).map((it) => {
@@ -206,6 +212,48 @@ export function createServer() {
       const lines = parts.map((p) => `${p}：${rows.filter((e) => e[0] === p).map((e) => e[1] + kindLabel[e[2]]).join('、')}`);
       if (custom.length && !part) lines.push(`自分で追加：${custom.join('、')}`);
       return text(lines.join('\n'));
+    },
+  );
+
+  server.registerTool(
+    'set_workout_menu',
+    {
+      title: '筋トレメニューを用意する',
+      description:
+        'その日にやる筋トレメニュー（種目・セット数・目標の回数・重さ）をたべトレに用意する。アプリのフィットネス画面に「今日のメニュー」として出て、利用者はそこから始めてセットごとに記録する。やり終えた記録を入れるときは log_strength を使う。用意する前に、内容を利用者に見せて確認を取ること。種目名は list_exercises の名前に合わせる。同じ日にもう一度用意すると置き換わる。重さは、前回の記録（get_day で過去の日を見られる）や利用者の話から決め、分からなければ省く（アプリが前回の記録や目安を出す）。',
+      inputSchema: {
+        date: dateSchema,
+        title: z.string().max(40).optional().describe('例：胸と腕の日。省くと部位から付ける'),
+        exercises: z.array(z.object({
+          name: z.string().min(1).max(60).describe('種目名（例：ベンチプレス）'),
+          sets: z.number().int().min(1).max(10).describe('セット数'),
+          reps: z.number().int().min(1).max(600).describe('目標の回数（秒の種目は秒数）。幅があるときは少ないほう'),
+          reps_max: z.number().int().min(1).max(600).optional().describe('目標の回数に幅があるときの多いほう（例：8〜12回なら reps=8, reps_max=12）'),
+          weight: z.number().min(0).max(500).optional().describe('使う重さ kg。自重や分からないときは省く'),
+        })).min(1).max(15),
+        note: z.string().max(200).optional().describe('ひとこと（例：今日は軽めに）'),
+      },
+    },
+    async (a) => {
+      const uidv = userId();
+      const date = a.date && isDate(a.date) ? a.date : todayJst();
+      const custom: string[] = (await getMeta(E, uidv)).customEx || [];
+      const notes: string[] = [];
+      const items = a.exercises.map((e) => {
+        const m = matchExercise(e.name, custom);
+        if (!m.known) notes.push(`「${e.name}」は一覧に無いので、その名前のまま入れます`);
+        else if (m.name !== e.name) notes.push(`「${e.name}」→「${m.name}」として入れます`);
+        const hi = e.reps_max && e.reps_max > e.reps ? e.reps_max : e.reps;
+        return { ex: m.name, sets: e.sets, rmin: e.reps, rmax: hi, w: e.weight ?? null };
+      });
+      const parts = [...new Set(items.map((it) => (EXERCISES as ExRow[]).find((e) => e[1] === it.ex)?.[0]).filter(Boolean))];
+      const plan: Plan = {
+        id: uid(), title: a.title?.trim() || (parts.length ? `${parts.join('・')}の日` : '筋トレ'),
+        items, ...(a.note ? { note: a.note } : {}), by: 'ai',
+      };
+      await addOp(E, uidv, date, 'set_plan', plan, plan.id);
+      const body = items.map((it) => `${it.ex} ${it.sets}セット×${repsText(it)}${it.w ? ` ${it.w}kg` : ''}`).join('\n');
+      return text(`用意しました：${date}「${plan.title}」\n${body}${notes.length ? '\n（' + notes.join('。') + '）' : ''}\nたべトレのフィットネス画面に「今日のメニュー」として出ます（アプリを開くと届きます）。`);
     },
   );
 

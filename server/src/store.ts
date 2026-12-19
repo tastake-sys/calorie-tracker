@@ -1,7 +1,7 @@
 // 記録の置き場所（D1）の読み書き
-import { type Day, type Env, type FoodEntry, type Workout, emptyDay } from './util';
+import { type Day, type Env, type FoodEntry, type Plan, type Workout, emptyDay } from './util';
 
-export type OpKind = 'add' | 'add_workout' | 'delete';
+export type OpKind = 'add' | 'add_workout' | 'set_plan' | 'delete';
 export interface Op {
   id: string;
   date: string;
@@ -42,6 +42,8 @@ export async function currentDay(env: Env, userId: string, date: string): Promis
     if (o.op === 'add') {
       const f = JSON.parse(o.json) as FoodEntry;
       if (!day.foods.some((x) => x.id === f.id)) day.foods.push(f);
+    } else if (o.op === 'set_plan') {
+      day.plan = JSON.parse(o.json) as Plan | null; // 同じ日は新しいメニューで置き換え（null は取り消し）
     } else if (o.op === 'add_workout') {
       const w = JSON.parse(o.json) as Workout;
       if (!day.workouts!.some((x) => x.id === w.id)) day.workouts!.push(w);

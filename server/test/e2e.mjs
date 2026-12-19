@@ -83,6 +83,10 @@ console.log(st.split('\n').map((l) => '   ' + l).join('\n'));
 ok(st.includes('記録しました') && st.includes('腕立て伏せ') && st.includes('60kg×10'), '筋トレを記録する（「腕立て」→「腕立て伏せ」に合わせる）');
 const sum2 = await call('get_day', {});
 ok(sum2.includes('ベンチプレス 60kg×10・60kg×8') && sum2.includes('消費はアプリで計算'), 'まとめに筋トレが出る');
+const menu = await call('set_workout_menu', { title: '胸の日', exercises: [{ name: 'ベンチプレス', sets: 3, reps: 8, reps_max: 10, weight: 60 }, { name: 'ダンベルフライ', sets: 3, reps: 12 }] });
+console.log(menu.split('\n').map((l) => '   ' + l).join('\n'));
+ok(menu.includes('用意しました') && menu.includes('3セット×8〜10回 60kg'), '筋トレメニューを用意する');
+ok((await call('get_day', {})).includes('筋トレメニュー（まだ始めていない）「胸の日」'), 'まとめにメニューが出る');
 const cookieId = summary.match(/手作りクッキー[^\[]*\[id=([^\]]+)\]/)[1];
 ok((await call('delete_food', { id: cookieId })).includes('消しました'), '記録を消す');
 
@@ -90,6 +94,8 @@ ok((await call('delete_food', { id: cookieId })).includes('消しました'), '�
 const s2 = await post('/api/sync', { since: s1.body.now }, token);
 const adds = s2.body.ops.filter((o) => o.op === 'add');
 const wos = s2.body.ops.filter((o) => o.op === 'add_workout');
+const plans = s2.body.ops.filter((o) => o.op === 'set_plan');
+ok(plans.length === 1 && plans[0].data.items[0].rmax === 10, 'アプリがメニューを受け取る');
 ok(wos.length === 1 && wos[0].data.items[1].ex === '腕立て伏せ', 'アプリが AI の筋トレを受け取る');
 const dels = s2.body.ops.filter((o) => o.op === 'delete');
 ok(adds.length === 2 && dels.length === 1, `アプリが AI の書き込みを受け取る（追加${adds.length}・削除${dels.length}）`);
