@@ -162,7 +162,7 @@ export function createServer() {
       }
       const plan = day.plan as Plan | null | undefined;
       if (plan?.items?.length) {
-        lines.push(`■筋トレメニュー（まだ始めていない）「${plan.title}」：${plan.items.map((it) => `${it.ex} ${it.sets}セット×${repsText(it)}${it.w ? ` ${it.w}kg` : ''}`).join('／')}`);
+        lines.push(`■筋トレメニュー（まだ始めていない${plan.edited ? "・本人が編集済み" : ""}）「${plan.title}」：${plan.items.map((it) => `${it.ex} ${it.sets}セット×${repsText(it)}${it.w ? ` ${it.w}kg` : ''}`).join('／')}`);
       }
       for (const w of day.workouts || []) {
         const kcal = w.kcal != null ? `${r0(w.kcal)}kcal` : '消費はアプリで計算';

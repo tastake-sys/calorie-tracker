@@ -76,5 +76,6 @@ export interface Plan {
   items: { ex: string; sets: number; rmin: number | null; rmax: number | null; w: number | null }[];
   note?: string;
   by?: string;
+  edited?: boolean; // アプリで本人が直した
 }
 export const emptyDay = (): Day => ({ weight: null, steps: null, foods: [], exercises: [], workouts: [] });

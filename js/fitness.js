@@ -149,13 +149,14 @@ function planCardHtml() {
   const reps = (it) => `${it.rmin && it.rmax && it.rmin !== it.rmax ? `${it.rmin}〜${it.rmax}` : (it.rmax || it.rmin || '—')}${exInfo(it.ex).kind === 'sec' ? '秒' : '回'}`;
   return `
     <div class="card">
-      <h2>${ui.date === todayStr() ? '今日' : dateLabel(ui.date)}のメニュー <span class="meta">AI が用意</span></h2>
+      <h2>${ui.date === todayStr() ? '今日' : dateLabel(ui.date)}のメニュー <span class="meta">${p.edited ? 'AI が用意・編集済み' : 'AI が用意'}</span></h2>
       <div style="font-weight:700;margin-bottom:4px">${esc(p.title || '筋トレ')}</div>
       ${p.note ? `<div class="hint" style="margin:0 0 6px">${esc(p.note)}</div>` : ''}
       <ul class="items">${p.items.map((it) => `<li class="item"><div><div class="name">${esc(it.ex)}</div>
         <div class="sub">${it.sets}セット × ${reps(it)}${it.w ? `・${it.w}kg` : ''}</div></div></li>`).join('')}</ul>
       <div class="btnrow">
         <button class="btn ghost" id="plan-clear">消す</button>
+        <button class="btn ghost" id="plan-edit">編集</button>
         <button class="btn primary" id="plan-start">始める</button>
       </div>
     </div>`;
@@ -177,10 +178,139 @@ function bindPlanCard() {
     delete d.plan;
     save(); render();
   };
+  $('#plan-edit').onclick = () => openPlanEditor(ui.date);
   $('#plan-clear').onclick = () => {
     if (!confirm('このメニューを消しますか？')) return;
     delete day(ui.date, true).plan;
     save(); render();
+  };
+}
+
+// メニューの編集（ルーティンの編集と同じ部品）。下書きを直して、保存したら day.plan に戻す
+let planDraft = null;
+function openPlanEditor(date) {
+  const p = day(date).plan;
+  if (!p) return;
+  planDraft = { date, orig: JSON.stringify(p), p: JSON.parse(JSON.stringify(p)), open: '' };
+  drawPlanEditor();
+}
+function planExSummary(it) {
+  const k = exInfo(it.ex).kind;
+  const reps = it.rmin && it.rmax && it.rmin !== it.rmax ? `${it.rmin}〜${it.rmax}` : (it.rmax || it.rmin || '—');
+  return `${it.sets}セット × ${reps}${k === 'sec' ? '秒' : '回'}${it.w ? `・${it.w}kg` : ''}`;
+}
+function drawPlanEditor(keepScroll = false) {
+  const bodyTop = keepScroll ? $('#sheet-body')?.scrollTop || 0 : 0;
+  const p = planDraft.p;
+  const row = (it, i) => {
+    const k = exInfo(it.ex).kind;
+    const open = planDraft.open === String(i);
+    return `<div class="rt-ex ${open ? 'open' : ''}">
+      <div class="rt-exname">
+        ${p.items.length > 1 ? '<span class="drag" aria-label="ドラッグで並べ替え">≡</span>' : ''}
+        <button class="rt-extoggle" data-open="${i}"><span>${esc(it.ex)}</span><small>${planExSummary(it)}</small></button>
+        <button class="swapbtn" data-exswap="${i}" aria-label="別の種目に入れ替え">${ic('swap')} 入替</button>
+        <button class="iconbtn" data-exdel="${i}" aria-label="種目を外す">${ic('x')}</button>
+      </div>
+      ${open ? `<div class="rt-ctl">
+        <div class="ctlrow"><span class="lbl">セット数</span>${stepperHtml(`${i}:sets`, it.sets)}</div>
+        <div class="ctlrow wide"><span class="lbl">目標の${k === 'sec' ? '秒数' : '回数'}</span>${stepperHtml(`${i}:rmin`, it.rmin)}<span class="sep">〜</span>${stepperHtml(`${i}:rmax`, it.rmax)}</div>
+        ${k === 'w' || k === 'bw' ? `<div class="ctlrow"><span class="lbl">${k === 'bw' ? '加重 kg' : '重さ kg'}</span>${stepperHtml(`${i}:w`, it.w)}</div>
+        <div class="hint" style="margin:2px 0 0">空にすると、始めるときに前回の記録や目安の重さが入ります。</div>` : ''}
+      </div>` : ''}
+    </div>`;
+  };
+  openSheet(`
+    <div class="sheet-title"><h3>メニューを編集</h3><button class="iconbtn" id="close">${ic('x')}</button></div>
+    <div class="form"><div><label>名前</label><input type="text" id="pe-name" value="${esc(p.title || '')}" placeholder="例：胸の日"></div></div>
+    <div class="rt-exlist" id="pe-list" style="margin-top:12px">
+      ${p.items.map(row).join('') || '<div class="empty" style="padding:10px 4px">種目がありません</div>'}
+    </div>
+    <button class="btn add-ex block" id="pe-add">＋ 種目を追加<small>いくつでもまとめて選べます</small></button>
+    <div class="hint">種目名を押すと、セット数・目標回数・重さを変えられます。≡ をつかむと並べ替えられます。</div>
+    <div class="btnrow">
+      <button class="btn ghost" id="pe-cancel">やめる</button>
+      <button class="btn primary" id="pe-save">保存</button>
+    </div>`);
+  if (keepScroll) $('#sheet-body').scrollTop = bodyTop;
+  const redraw = () => drawPlanEditor(true);
+  const body = $('#sheet-body');
+  const LIMIT = { ...STP_LIMIT, w: [0, 500] };
+  $('#pe-name').oninput = (e) => { p.title = e.target.value; };
+  body.querySelectorAll('[data-open]').forEach((b) => { b.onclick = () => { planDraft.open = planDraft.open === b.dataset.open ? '' : b.dataset.open; redraw(); }; });
+  body.querySelectorAll('[data-exdel]').forEach((b) => { b.onclick = () => { p.items.splice(+b.dataset.exdel, 1); planDraft.open = ''; redraw(); }; });
+  body.querySelectorAll('[data-exswap]').forEach((b) => {
+    b.onclick = () => {
+      const it = p.items[+b.dataset.exswap];
+      openStrengthPicker({
+        title: `${it.ex} を入れ替え`,
+        part: exInfo(it.ex).part,
+        inUse: new Set(p.items.map((x) => x.ex)),
+        onPick: (name) => {
+          // 記録のしかたが違う種目なら、目標と重さは空にする
+          if (exInfo(name).kind !== exInfo(it.ex).kind) { it.rmin = null; it.rmax = null; }
+          it.ex = name; it.w = null;
+          drawPlanEditor(true);
+        },
+        back: () => drawPlanEditor(true),
+      });
+    };
+  });
+  body.querySelectorAll('[data-stp]').forEach((b) => {
+    b.onclick = () => {
+      const [i, field, dlt] = b.dataset.stp.split(':');
+      const it = p.items[+i];
+      const k = exInfo(it.ex).kind;
+      const unit = field === 'w' ? weightStep(it.ex) : field !== 'sets' && k === 'sec' ? 5 : 1;
+      const [lo, hi] = LIMIT[field];
+      const base = it[field] ?? (field === 'sets' ? 3 : field === 'w' ? (startWeight(it.ex) || 0) : 0);
+      it[field] = Math.min(hi, Math.max(lo, Math.round((base + +dlt * unit) * 100) / 100));
+      if (field === 'w' && it.w === 0) it.w = null;
+      if (field === 'rmin' && it.rmax && it.rmin > it.rmax) it.rmax = it.rmin;
+      if (field === 'rmax' && it.rmin && it.rmax < it.rmin) it.rmin = it.rmax;
+      redraw();
+    };
+  });
+  body.querySelectorAll('[data-val]').forEach((inp) => {
+    inp.onfocus = () => inp.select();
+    inp.oninput = () => {
+      const [i, field] = inp.dataset.val.split(':');
+      const it = p.items[+i];
+      const v = num(inp.value);
+      const [lo, hi] = LIMIT[field];
+      it[field] = v > 0 ? Math.min(hi, Math.max(lo, field === 'w' ? Math.round(v * 100) / 100 : Math.round(v))) : (field === 'sets' ? 1 : null);
+      inp.closest('.rt-ex').querySelector('.rt-extoggle small').textContent = planExSummary(it);
+    };
+  });
+  makeSortable($('#pe-list'), '.rt-ex', (from, to) => { p.items.splice(to, 0, p.items.splice(from, 1)[0]); planDraft.open = ''; redraw(); });
+  $('#pe-add').onclick = () => {
+    openStrengthPicker({
+      inUse: new Set(p.items.map((x) => x.ex)),
+      part: p.items.length ? exInfo(p.items[p.items.length - 1].ex).part : null,
+      multi: true,
+      onPickMany: (names) => {
+        p.items.push(...names.map((ex) => { const e = newRoutineEx(ex); return { ex, sets: e.sets, rmin: e.rmin, rmax: e.rmax, w: null }; }));
+        planDraft.open = ''; drawPlanEditor(true);
+      },
+      back: () => drawPlanEditor(true),
+    });
+  };
+  const discard = () => {
+    if (JSON.stringify(p) !== planDraft.orig && !confirm('変更を保存せずに閉じますか？')) return;
+    planDraft = null; closeSheet(); render();
+  };
+  $('#close').onclick = discard;
+  $('#pe-cancel').onclick = discard;
+  $('#pe-save').onclick = () => {
+    if (!p.items.length) { toast('種目を1つ以上入れてください'); return; }
+    for (const it of p.items) {
+      if (it.rmin > 0 && it.rmax > 0 && it.rmin > it.rmax) [it.rmin, it.rmax] = [it.rmax, it.rmin];
+      if (!(it.rmax > 0)) it.rmax = it.rmin > 0 ? it.rmin : null;
+    }
+    p.title = (p.title || '').trim() || '筋トレ';
+    p.edited = true;
+    day(planDraft.date, true).plan = p;
+    planDraft = null; save(); closeSheet(); render(); toast('保存しました');
   };
 }
 
