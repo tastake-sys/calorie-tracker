@@ -37,7 +37,7 @@ export interface Day {
   steps?: number | null;
   foods: FoodEntry[];
   exercises?: { kcal?: number; name?: string }[];
-  workouts?: { kcal?: number; title?: string; type?: string }[];
+  workouts?: Workout[];
   u?: number;
   [k: string]: unknown;
 }
@@ -56,6 +56,17 @@ export interface FoodEntry {
   f: number;
   c: number;
   key?: string;
+  by?: string;
+}
+export interface Workout {
+  id?: string;
+  type?: string;
+  title?: string;
+  min?: number;
+  kcal?: number;
+  intensity?: string;
+  hr?: number | null;
+  items?: { ex: string; sets: { w: number; r: number }[] }[];
   by?: string;
 }
 export const emptyDay = (): Day => ({ weight: null, steps: null, foods: [], exercises: [], workouts: [] });

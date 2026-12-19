@@ -1,10 +1,11 @@
 // 記録の置き場所（D1）の読み書き
-import { type Day, type Env, type FoodEntry, emptyDay } from './util';
+import { type Day, type Env, type FoodEntry, type Workout, emptyDay } from './util';
 
+export type OpKind = 'add' | 'add_workout' | 'delete';
 export interface Op {
   id: string;
   date: string;
-  op: 'add' | 'delete';
+  op: OpKind;
   json: string;
   created: number;
 }
@@ -26,7 +27,7 @@ export async function getOps(env: Env, userId: string, date?: string): Promise<O
   return (await q.all<Op>()).results;
 }
 
-export async function addOp(env: Env, userId: string, date: string, op: 'add' | 'delete', data: unknown, id: string) {
+export async function addOp(env: Env, userId: string, date: string, op: OpKind, data: unknown, id: string) {
   await env.DB.prepare('INSERT INTO ops (id, user_id, date, op, json, created) VALUES (?, ?, ?, ?, ?, ?)')
     .bind(id, userId, date, op, JSON.stringify(data), Date.now())
     .run();
@@ -35,15 +36,20 @@ export async function addOp(env: Env, userId: string, date: string, op: 'add' | 
 // アプリから届いた記録に、まだアプリが受け取っていない AI の書き込みを重ねた「今の姿」
 export async function currentDay(env: Env, userId: string, date: string): Promise<{ day: Day; pending: number }> {
   const base = (await getDay(env, userId, date)) ?? emptyDay();
-  const day: Day = { ...base, foods: [...(base.foods || [])] };
+  const day: Day = { ...base, foods: [...(base.foods || [])], workouts: [...(base.workouts || [])] };
   const ops = await getOps(env, userId, date);
   for (const o of ops) {
     if (o.op === 'add') {
       const f = JSON.parse(o.json) as FoodEntry;
       if (!day.foods.some((x) => x.id === f.id)) day.foods.push(f);
+    } else if (o.op === 'add_workout') {
+      const w = JSON.parse(o.json) as Workout;
+      if (!day.workouts!.some((x) => x.id === w.id)) day.workouts!.push(w);
     } else {
+      // 削除は食事・筋トレのどちらにも効く（id が重ならないので）
       const { id } = JSON.parse(o.json) as { id: string };
       day.foods = day.foods.filter((x) => x.id !== id);
+      day.workouts = day.workouts!.filter((x) => x.id !== id);
     }
   }
   return { day, pending: ops.length };

@@ -1707,7 +1707,10 @@ function syncCloud(loud = false) {
         const days = {};
         for (const [k, d] of Object.entries(state.days)) if ((d.u || 0) > (c.pushed || 0) || !c.pushed) days[k] = d;
         const t = state.profile ? targets(todayStr()) : null;
-        const meta = t ? { goals: { date: todayStr(), intake: r0(t.intake), protein: r0(t.protein), fat: r0(t.fat), carb: r0(t.carb) } } : undefined;
+        const meta = t ? {
+          goals: { date: todayStr(), intake: r0(t.intake), protein: r0(t.protein), fat: r0(t.fat), carb: r0(t.carb) },
+          customEx: (state.customEx || []).map((e) => e.name), // AI が自分で足した種目名も使えるように
+        } : undefined;
         const r = await cloudPost('/api/sync', { since: c.since || 0, days, meta, ack: c.ack || [] });
         if (!state.cloud?.on || state.cloud.token !== c.token) return; // 途中で同期をやめた
         let changed = false;
@@ -1727,11 +1730,22 @@ function syncCloud(loud = false) {
           if (o.op === 'add' && o.data?.id && o.data.name) {
             const d = day(o.date, true);
             if (!d.foods.some((f) => f.id === o.data.id)) { d.foods.push(o.data); got++; changed = true; }
+          } else if (o.op === 'add_workout' && o.data?.id && Array.isArray(o.data.items)) {
+            const d = day(o.date, true);
+            d.workouts = d.workouts || [];
+            if (!d.workouts.some((w) => w.id === o.data.id)) {
+              // 消費カロリーは、その日の体重などを使ってここで計算する（筋トレ画面の記録と同じ計算）
+              const w = { ...o.data, type: 'strength' };
+              const r = state.profile ? strengthKcal(w, o.date) : { kcal: 0, method: '' };
+              w.kcal = r0(r.kcal); w.method = r.method;
+              d.workouts.push(w); got++; changed = true;
+            }
           } else if (o.op === 'delete' && o.data?.id && state.days[o.date]) {
             const d = state.days[o.date];
-            const n = d.foods.length;
+            const n = d.foods.length + (d.workouts || []).length;
             d.foods = d.foods.filter((f) => f.id !== o.data.id);
-            if (d.foods.length !== n) { got++; changed = true; }
+            if (d.workouts) d.workouts = d.workouts.filter((w) => w.id !== o.data.id);
+            if (d.foods.length + (d.workouts || []).length !== n) { got++; changed = true; }
           }
         }
         state.cloud = { ...state.cloud, since: r.now, pushed: sentAt, ack, last: Date.now() };

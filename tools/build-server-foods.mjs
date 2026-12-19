@@ -12,8 +12,8 @@ for (const f of ['js/data.js', 'js/foods.js', 'js/shops.js']) {
   // const は vm の外から見えないので、最後に globalThis に出す
   vm.runInContext(readFileSync(root + f, 'utf8'), ctx, { filename: f });
 }
-vm.runInContext('globalThis.__out = { BUILTIN_FOODS, SHOPS };', ctx);
-const { BUILTIN_FOODS, SHOPS } = ctx.__out;
+vm.runInContext('globalThis.__out = { BUILTIN_FOODS, SHOPS, STRENGTH_EXERCISES };', ctx);
+const { BUILTIN_FOODS, SHOPS, STRENGTH_EXERCISES } = ctx.__out;
 
 const rows = BUILTIN_FOODS.map((x) => [x.key, x.name, x.unit, x.g ?? null, x.kcal, x.p, x.f, x.c, x.yomi || '']);
 
@@ -32,6 +32,8 @@ for (const s of SHOPS) {
 const out = `// 自動生成（tools/build-server-foods.mjs）。手で直さない
 // [キー, 名前, 単位, 1単位のg, kcal, P, F, C, 読み]
 export const FOODS = ${JSON.stringify(rows)};
+// 筋トレの種目 [部位, 名前, 記録の仕方(w=重さ×回数 / bw=自重の回数 / sec=秒), 器具]
+export const EXERCISES = ${JSON.stringify(STRENGTH_EXERCISES.map((e) => [e.part, e.name, e.kind, e.eq]))};
 `;
 writeFileSync(root + 'server/src/foods.gen.js', out);
-console.log(`食品 ${rows.length} 件 → server/src/foods.gen.js（${Math.round(out.length / 1024)}KB）`);
+console.log(`食品 ${rows.length} 件・種目 ${STRENGTH_EXERCISES.length} 件 → server/src/foods.gen.js（${Math.round(out.length / 1024)}KB）`);
